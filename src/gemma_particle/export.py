@@ -60,6 +60,8 @@ def collect_activations(native, rows, *, tokens_per_layer=256):
 
 @torch.no_grad()
 def export_peft(native, fit, probe, destination, *, base_model_name, strength=1, provenance):
+    if native.slider.union_forwards:
+        raise ValueError("PEFT conversion requires an individual native Gemma checkpoint")
     destination = Path(destination)
     if destination.exists():
         raise FileExistsError("export directory is immutable")

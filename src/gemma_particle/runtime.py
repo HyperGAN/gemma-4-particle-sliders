@@ -116,6 +116,8 @@ def load_cache(path, *, identity, train_ids, device='cpu'):
 
 def save_native(path, native, *, game_signature, completed_steps):
     path = Path(path)
+    if native.slider.union_forwards:
+        raise ValueError("Reuse the existing single-file Gemma union for export")
     if path.exists():
         raise FileExistsError("native inference artifact is immutable")
     path.mkdir(parents=True)
@@ -131,6 +133,16 @@ def save_native(path, native, *, game_signature, completed_steps):
 
 def restore_native(native, path):
     path = Path(path)
+    if path.is_file():
+        from safetensors import safe_open
+        with safe_open(path, framework="pt", device="cpu") as stream:
+            is_merged = "particle_slider_union" in (stream.metadata() or {})
+        if is_merged:
+            from .merge import restore_union
+            return restore_union(native, path)
+        if path.name != 'native.safetensors':
+            raise ValueError("Gemma RAW loading expects native.safetensors and native.json")
+        path = path.parent
     metadata = json.loads((path/'native.json').read_text())
     if (metadata['schema'] != 'gemma4-native-slider-v1' or metadata['model_identity'] != native.identity
             or metadata['rank'] != native.slider.rank or metadata['alpha'] != native.slider.alpha
@@ -139,4 +151,5 @@ def restore_native(native, path):
             or metadata['sha256'] != file_hash(path/'native.safetensors')):
         raise ValueError('native inference artifact identity differs')
     native.slider.load_state_dict(load_file(path/'native.safetensors', device=str(native.particles.device)), strict=True)
+    native.slider.clear_union()
     return metadata
