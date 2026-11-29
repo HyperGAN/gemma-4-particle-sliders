@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import httpx
 import torch
 from particlegan import get_recipe
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 
 from continue_empf_only import checkpoint_receipt, shared_headroom, write
 from gemma_particle.behavior_curation import clean_capture, load_behavior_cohort
@@ -66,6 +66,44 @@ def sliced_wasserstein(left, right, projections):
     distances = delta.abs().mean(dim=0)
     return {'mean': float(distances.mean()), 'median': float(distances.median()),
             'p95': float(torch.quantile(distances, 0.95))}
+
+
+def score_responses(vectors):
+    neutral, teacher = vectors['neutral'], vectors['teacher']
+    scale, projections = vectors['scale'], vectors['projections']
+    if scale.shape != (1,) or not torch.isfinite(scale).all() or scale.item() <= 0:
+        raise ValueError('finite positive fitting scale required')
+    target = (teacher - neutral) / scale
+    scores = []
+    for rate in (None, *RATES):
+        prediction = neutral if rate is None else vectors[f'lr-{rate:g}']
+        if prediction.shape != neutral.shape or teacher.shape != neutral.shape:
+            raise ValueError('matching held-out response shapes required')
+        distance = sliced_wasserstein((prediction - neutral) / scale, target, projections)
+        if not all(math.isfinite(value) for value in distance.values()):
+            raise ValueError('nonfinite distribution distance')
+        row = {'rate': rate, 'distance': distance}
+        if rate is None:
+            row['label'] = 'neutral'
+        scores.append(row)
+    return scores
+
+
+def verify_screen_scores(root, result, plan):
+    """Replay the locked metric before adopting a checkpoint from the screen."""
+    vectors = load_file(root / 'probe-responses.safetensors', device='cpu')
+    neutral = vectors['neutral']
+    if (neutral.ndim != 2 or len(neutral) != len(plan['probes'])
+            or not torch.equal(vectors['projections'], projections_for(neutral.shape[1]))):
+        raise ValueError('screen vectors differ from the declared probes or projection directions')
+    actual = score_responses(vectors)
+    reported = result['scores']
+    if (len(reported) != len(actual) or any(row['rate'] != measured['rate']
+            or any(not math.isclose(row['distance'][key], value, rel_tol=1e-12, abs_tol=1e-12)
+                   for key, value in measured['distance'].items())
+            for row, measured in zip(reported, actual))):
+        raise ValueError('screen distances differ from the original probe responses')
+    return {row['rate']: row['distance']['mean'] for row in actual}
 
 
 def prepare(args):
@@ -216,22 +254,16 @@ def score(root, plan, config, qualification):
             rows = [native.prepare(p) for p in probes]
             neutral = torch.cat([row.neutral for row in rows]).cpu().double()
             teacher = torch.cat([row.target for row in rows]).cpu().double()
-            projected_teacher = (teacher - neutral) / scale
-            projections = projections_for(teacher.shape[1])
-            scores = [{'rate': None, 'label': 'neutral', 'distance': sliced_wasserstein(
-                torch.zeros_like(projected_teacher), projected_teacher, projections)}]
-            outputs = {'neutral': neutral, 'teacher': teacher, 'scale': scale, 'projections': projections}
+            outputs = {'neutral': neutral, 'teacher': teacher, 'scale': scale,
+                       'projections': projections_for(teacher.shape[1])}
             for rate in RATES:
                 verified_trial(root, config, rate)
                 restore_native(native, trial_dir(root, rate) / 'RAW-0008')
                 prediction = torch.cat([native.generated(row).cpu().double() for row in rows])
-                distance = sliced_wasserstein((prediction - neutral) / scale, projected_teacher, projections)
-                if not all(math.isfinite(v) for v in distance.values()):
-                    raise FloatingPointError('nonfinite distribution distance')
                 outputs[f'lr-{rate:g}'] = prediction
-                scores.append({'rate': rate, 'distance': distance})
     finally:
         native.close()
+    scores = score_responses(outputs)
     minimum = min(row['distance']['mean'] for row in scores if row['rate'] is not None)
     winners = [row['rate'] for row in scores if row['rate'] is not None and row['distance']['mean'] == minimum]
     vectors = root / 'probe-responses.safetensors'

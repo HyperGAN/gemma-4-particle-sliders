@@ -64,6 +64,15 @@ def load_selection_plan(path):
     if (len(ids)!=len(expected)+4 or len(set(ids))!=len(ids) or len(learned)!=len(expected) or observed!=expected
             or {r['id'] for r in conditions if r['role']!='learned'}!={'off','prompt-reproduce','prompt-localize','prompt-verify'}):
         raise ValueError('complete declared recipe/checkpoint/strength grid and four controls required')
+    for row in conditions:
+        if row['role']=='learned':
+            if row.get('arm')!='off':
+                raise ValueError('learned DEV candidates must use the matched OFF prompt')
+        else:
+            arm=row['id'].removeprefix('prompt-')
+            role='off' if row['id']=='off' else 'prompt-control'
+            if row.get('arm')!=arm or row['role']!=role or row.get('strength',0)!=0:
+                raise ValueError('DEV control role, prompt arm or strength differs from its declared treatment')
     if (training['horizon']!=1024
             or training['checkpoints']!=[256,512,1024] or training['strengths']!=[0,.5,1,1.5]
             or training['batch']!=2 or training['response_width']!=5376 or training['weights']!='raw'
@@ -77,8 +86,15 @@ def load_selection_plan(path):
             raise ValueError('complete fixed DEV panel or qualification changed')
     if set(plan['primary']['task_ids'])&set(plan['secondary']['task_ids']):
         raise ValueError('primary and secondary DEV tasks must be distinct')
-    if not set(plan['secondary']['calibrated_task_ids'])<=set(plan['secondary']['task_ids']):
-        raise ValueError('secondary calibrated tasks must remain in the full denominator')
+    secondary=plan['secondary']
+    qualification=json.loads(Path(secondary['qualification']).read_text())
+    controls=qualification['controls']
+    passed={r['instance_id'] for r in controls if r['status']=='passed' and r['returncode']==0}
+    calibrated=secondary['calibrated_task_ids']
+    if (len(controls)!=13 or {r['instance_id'] for r in controls}!=set(secondary['task_ids'])
+            or qualification['qualified']!=5 or len(passed)!=5
+            or len(calibrated)!=5 or set(calibrated)!=passed):
+        raise ValueError('secondary non-regression floor requires the five qualified control tasks')
     return plan
 
 

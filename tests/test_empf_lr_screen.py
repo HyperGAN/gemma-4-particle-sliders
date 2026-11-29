@@ -42,3 +42,32 @@ def test_only_the_base_rate_changes_the_eight_update_empf_recipe():
     finally:
         for native in natives:
             native.close()
+
+
+def test_checkpoint_adoption_recomputes_distances_from_saved_responses(tmp_path, monkeypatch):
+    from copy import deepcopy
+
+    import pytest
+    from safetensors.torch import save_file
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'scripts'))
+    screen = importlib.import_module('screen_empf_lr')
+    neutral = torch.zeros(2, 3, dtype=torch.float64)
+    teacher = torch.ones_like(neutral)
+    vectors = {'neutral': neutral, 'teacher': teacher, 'scale': torch.ones(1, dtype=torch.float64),
+               'projections': screen.projections_for(3)}
+    for i, rate in enumerate(screen.RATES):
+        vectors[f'lr-{rate:g}'] = neutral + i
+    save_file(vectors, tmp_path / 'probe-responses.safetensors')
+    result = {'scores': screen.score_responses(vectors)}
+    plan = {'probes': ['one', 'two']}
+    replayed = screen.verify_screen_scores(tmp_path, result, plan)
+    assert replayed[screen.RATES[1]] == 0 < replayed[None]
+
+    stale = deepcopy(result)
+    stale['scores'][1]['distance']['mean'] = 0
+    with pytest.raises(ValueError, match='distances differ'):
+        screen.verify_screen_scores(tmp_path, stale, plan)
+    repeated = {'scores': result['scores'] + [result['scores'][-1]]}
+    with pytest.raises(ValueError, match='distances differ'):
+        screen.verify_screen_scores(tmp_path, repeated, plan)

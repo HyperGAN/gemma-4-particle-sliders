@@ -35,7 +35,12 @@ def fixtures(tmp_path):
         plan[panel]['task_ids']=[t['instance_id'] for t in tasks[panel]]
         manifest=tmp_path/(panel+'-manifest.json');qualification=tmp_path/(panel+'-qualification.json')
         manifest.write_text(json.dumps({'fixture':'CPU synthetic panel','task_ids':plan[panel]['task_ids']}))
-        qualification.write_text(json.dumps({'fixture':'CPU receipt; not an actual environment qualification'}))
+        receipt={'fixture':'CPU receipt; not an actual environment qualification'}
+        if panel=='secondary':
+            receipt.update(qualified=5,controls=[
+                {'instance_id':task['instance_id'],'status':'passed' if i<5 else 'blocked',
+                 'returncode':0 if i<5 else 2} for i,task in enumerate(tasks[panel])])
+        qualification.write_text(json.dumps(receipt))
         plan[panel].update(manifest=str(manifest),manifest_sha256=sha256_file(manifest),
             qualification=str(qualification),qualification_sha256=sha256_file(qualification))
     plan['secondary']['calibrated_task_ids']=plan['secondary']['task_ids'][:5]
@@ -128,3 +133,29 @@ def test_agent_error_with_no_patch_preserves_verifier_result_but_mirrors_officia
     assert result['resolved']==0 and result['agent_errors']==1
     assert result['tasks']['fixture']['fresh_test_resolved'] is True
     assert result['tasks']['fixture']['resolved'] is False
+
+@pytest.mark.parametrize('damage', ['off_prompt', 'control_role', 'control_dose', 'learned_prompt',
+                                    'empty_floor', 'duplicate_floor', 'unqualified_floor'])
+def test_loader_checks_treatments_and_calibrated_cases_against_qualification(tmp_path, damage):
+    plan, _, _ = fixtures(tmp_path)
+    off, prompt, *rest = plan['conditions']
+    learned = next(row for row in rest if row['role'] == 'learned')
+    floor = plan['secondary']['calibrated_task_ids']
+    if damage == 'off_prompt':
+        off['arm'] = 'verify'
+    elif damage == 'control_role':
+        prompt['role'] = 'off'
+    elif damage == 'control_dose':
+        prompt['strength'] = 1
+    elif damage == 'learned_prompt':
+        learned['arm'] = 'verify'
+    elif damage == 'empty_floor':
+        floor.clear()
+    elif damage == 'duplicate_floor':
+        floor[0] = floor[1]
+    else:
+        floor[0] = plan['secondary']['task_ids'][-1]
+    path = tmp_path / 'changed-plan.json'
+    path.write_text(json.dumps(plan))
+    with pytest.raises(ValueError, match='prompt|floor'):
+        load_selection_plan(path)
