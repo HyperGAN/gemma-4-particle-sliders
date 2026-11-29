@@ -154,7 +154,7 @@ The [original blocked verifier receipt](reports/verifier-control-v1.json) remain
 Install the shared merge package and this product in the same environment.
 
 ```bash
-python -m pip install 'particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@a613e5328679c42f568cc6bcaa51173d8ce98c5e#subdirectory=packages/particle-slider-merging'
+python -m pip install 'particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@84c285b38c56d153fb76cd643bb47346579ae29b#subdirectory=packages/particle-slider-merging'
 python -m pip install '.[merge]'
 particle-slider-merge --model gemma-4 --slider first/native.safetensors 1.25 --slider second/native.safetensors -0.75 --out combined.safetensors
 ```
