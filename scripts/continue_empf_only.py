@@ -82,9 +82,8 @@ def shared_headroom(device, qualification):
 
 
 def continue_screen_winner(args):
-    import math
     from gemma_particle.dev_dispatch import live
-    from screen_empf_lr import DEVICE, RATES, TRIAL_UPDATES, load_plan, trial_dir, verified_trial
+    from screen_empf_lr import DEVICE, RATES, TRIAL_UPDATES, load_plan, trial_dir, verified_trial, verify_screen_scores
 
     executor = Path(__file__).resolve().parents[1]
     screen, out = args.rate_screen.resolve(), args.out.resolve()
@@ -160,9 +159,7 @@ def continue_screen_winner(args):
                 or result['probe_responses_sha256'] != sha256_file(screen / 'probe-responses.safetensors')
                 or result['trials'] != [{'rate': rate, **verified_trial(screen, settings, rate)} for rate in RATES]):
             raise ValueError('actual rate screen outputs differ from their checkpoint or metric receipts')
-        scores = {item['rate']: item['distance']['mean'] for item in result['scores']}
-        if set(scores) != {None, *RATES} or not all(math.isfinite(v) and v >= 0 for v in scores.values()):
-            raise ValueError('one finite distribution score per candidate and a neutral reference required')
+        scores = verify_screen_scores(screen, result, screen_plan)
         best = min(scores[rate] for rate in RATES)
         winners = [rate for rate in RATES if scores[rate] == best]
         if winners != result['best_rates']:
