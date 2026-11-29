@@ -12,8 +12,12 @@ dependencies = ["torch>=2.6,<3", "numpy>=1.26,<3", "requests>=2.32", "safetensor
 ]
 
 [project.optional-dependencies]
+merge = ["particle-slider-merging>=0.2,<0.3"]
 test = ["pytest>=8", "peft==0.21.3"]
 model = ["transformers==5.13.1"]
+
+[project.entry-points."particle_sliders.merge_backends"]
+gemma-4 = "gemma_particle.merge:merge"
 
 [tool.setuptools.packages.find]
 where = ["src"]

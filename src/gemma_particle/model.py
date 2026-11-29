@@ -48,6 +48,7 @@ class Slider(nn.Module):
             self.particles.copy_(holder.z.to(self.particles))
         self.adapters = nn.ModuleDict()
         self.hosts = []
+        self.union_forwards = []
         self.rank, self.alpha = rank, alpha
         try:
             for i, layer in enumerate(trunk.layers):
@@ -85,7 +86,16 @@ class Slider(nn.Module):
             for (_, _, adapter), value in zip(self.hosts, old):
                 adapter.multiplier = value
 
+    def clear_union(self):
+        for host, branch, forward in self.union_forwards:
+            if host.forward is not forward:
+                raise RuntimeError("foreign forward mutation; cannot detach merged slider")
+        for host, branch, _ in self.union_forwards:
+            host.forward = branch.forward
+        self.union_forwards.clear()
+
     def close(self):
+        self.clear_union()
         for _, host, adapter in reversed(self.hosts):
             if host.forward == adapter.forward:
                 host.forward = adapter.org_forward
@@ -218,6 +228,8 @@ class Critic(nn.Module):
 
 
 def make_game(native, rows, *, preset="rhbi_optimized", steps=1024, batch=8, **options):
+    if native.slider.union_forwards:
+        raise ValueError("Merged Gemma sliders are inference artifacts")
     critic = Critic(native.width).to(device=native.particles.device, dtype=torch.float32)
     return ConditionalResponseEngine(native, rows, critic, particles=native.particles,
                             conditions=torch.cat([p.neutral for p in rows]), preset=preset,

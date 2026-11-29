@@ -148,3 +148,15 @@ The [original blocked verifier receipt](reports/verifier-control-v1.json) remain
 [Context-budget controls](docs/context-budget-controls.md) describe the new prospective OFF failure proof and conditional TRAIN teacher policy. [Broader TRAIN environment qualification](docs/train-environments.md) records the fixed 67-task sweep and separate missing-dependency repairs.
 
 [Fixed-order TRAIN collection](docs/train-pool-collection.md) preserves failures and captures exact target tokens before releasing its server. The collector can also run a fixed 12-task pilot with OFF and Verify on each task and two additional teacher arms on four comparison tasks. The [historical source audit](https://github.com/HyperGAN/gemma-4-particle-sliders/blob/ba5f4cef32a5de1dcba35f09cdf5ecf12a5a6cf1/docs/source-upgrade-0101.md) records 57 CPU checks, exact one-update comparisons for both explicit recipes, and complete wheel-source verification.
+
+## Merge trained sliders
+
+Install the shared merge package and this product in the same environment.
+
+```bash
+python -m pip install 'particle-slider-merging @ git+https://github.com/HyperGAN/particle-sliders.git@a613e5328679c42f568cc6bcaa51173d8ce98c5e#subdirectory=packages/particle-slider-merging'
+python -m pip install '.[merge]'
+particle-slider-merge --model gemma-4 --slider first/native.safetensors 1.25 --slider second/native.safetensors -0.75 --out combined.safetensors
+```
+
+The result is one exact, independently routed adapter. Its outer strength scales the signed contributions together. Size grows with the source payloads. Keep each source beside its native.json receipt. Load the result with restore_native(native, path).
