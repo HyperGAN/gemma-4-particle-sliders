@@ -18,11 +18,12 @@ def tiny_model(*, hidden_size=32):
         return Gemma4ForCausalLM(config).eval()
 
 
-def fixture(preset):
+def fixture(preset=None):
     model = tiny_model()
     native = Native(model, identity={"model": "CPU-random-Gemma4Text-fixture", "pretrained": False})
     rows = [native.prepare(ContextRow((2, 3, 4+i), (2, 8, 9, 3, 4+i), f"fixture-{i}", 0)) for i in range(4)]
-    game = make_game(native, rows, preset=preset, steps=3, batch=2)
+    options = {} if preset is None else {"preset": preset}
+    game = make_game(native, rows, steps=3, batch=2, **options)
     return model, native, rows, game
 
 
@@ -41,7 +42,7 @@ def assert_equal(a, b):
         assert a == b
 
 
-@pytest.mark.parametrize("preset", ["rhbi_optimized", "empf"])
+@pytest.mark.parametrize("preset", [None, "rhbi_optimized", "empf"])
 def test_native_gemma4_updates_resume_and_off_parity(preset):
     model, native, rows, game = fixture(preset)
     try:
@@ -51,6 +52,9 @@ def test_native_gemma4_updates_resume_and_off_parity(preset):
         assert len(native.slider.hosts) == 10  # shared final layer has Q/O only
         assert torch.equal(off, native.generated(rows[0]))  # zero-up constructor
         assert game.recipe.ema_decay == 0
+        if preset is None:
+            assert game.recipe.name == "unified_v17"
+            assert game.recipe.optimizer_family == "unified_v17_equil"
         game.step()
         packet = game.state_dict()
         expected = game.step()
@@ -71,7 +75,7 @@ def test_native_gemma4_updates_resume_and_off_parity(preset):
         native.close()
 
 
-@pytest.mark.parametrize("preset", ["rhbi_optimized", "empf"])
+@pytest.mark.parametrize("preset", ["unified_v17", "rhbi_optimized", "empf"])
 def test_wide_native_states_keep_continuous_geometry(preset):
     native = Native(tiny_model(hidden_size=192), identity={"fixture":"wide-random-Gemma4"})
     try:

@@ -1,4 +1,4 @@
-"""Gemma paired-response engine for the upstream RHBI and EMPF recipes.
+"""Gemma paired-response engine using public ParticleGAN recipes.
 
 Adapted from the pinned MIT-licensed bridge in this repository’s source history.
 
@@ -20,6 +20,8 @@ import platform
 import torch
 from torch import nn
 from particlegan import get_recipe, scale_learning_rates
+from particlegan.recipes import DEFAULT_RECIPE
+from particlegan.training import bind_formulation_records
 from particlegan.optim.constraint_geometry import constraint_geometry_backward
 from particle_sliders import engine as shared_engine, restoration
 from particle_sliders.optimizer_policy import configure_dense_profile, optimizer_diagnostics
@@ -240,7 +242,7 @@ class ConditionalResponseEngine:
 
     def __init__(self, backend, prepared_rows, critic, *, conditions=None, particles=None,
                  response_domain='continuous_field', response_scale=1.0,
-                 preset='rhbi_optimized', batch_size=2, seed=0, total_steps=256,
+                 preset=DEFAULT_RECIPE, batch_size=2, seed=0, total_steps=256,
                  sigma=1.0, recipe_overrides=None, sampling='balanced',
                  optimizer_dense_profile='recipe', ema_decay=None,
                  pg_source_profile=PG_SOURCE_PROFILE, penalty_input_domain='auto'):
@@ -248,8 +250,8 @@ class ConditionalResponseEngine:
             raise RuntimeError('ConditionalResponseEngine requires particlegan==' + PG_VERSION + ' with an exact admitted source profile')
         if (pg_source_profile, penalty_input_domain) not in _DOMAIN_PAIRS:
             raise ValueError('PG source profile and declared penalty domain must be an explicitly qualified pair')
-        if preset not in ('rhbi_optimized', 'empf'):
-            raise ValueError('this new response cohort admits only RHBI default and EMPF')
+        if preset not in (DEFAULT_RECIPE, 'rhbi_optimized', 'empf'):
+            raise ValueError('choose stock Unified v17 or an explicit RHBI/EMPF recipe')
         if ema_decay is not None:
             raise ValueError('weight EMA is prohibited; use ema_decay=None')
         if type(batch_size) is not int or not 2 <= batch_size <= 512:
@@ -349,8 +351,7 @@ class ConditionalResponseEngine:
             # Dense conditional routing uses all table rows, not independent latent draws.
             self.loss.rhbi.bind_discrete_prior_step(False)
         else:
-            from particlegan.empf import bind_empf_record
-            bind_empf_record(self.opt_d.record, self.loss, self.spread)
+            bind_formulation_records(self.recipe, self.opt_d, self.loss, self.spread, generator=self.network)
         self._check_optimizer_ownership(trainables, d_parameters)
         self.base_lrs = [[g['lr'] for g in opt.param_groups] for opt in (self.opt_g, self.opt_d)]
         self.streams = {name: torch.Generator().manual_seed(seed + offset)
@@ -599,8 +600,11 @@ class ConditionalResponseEngine:
         elif state['prior'] is not None or state['spread'] is not None:
             raise ValueError('unexpected particle state in adapter-only arm')
         _finite_tree((state['opt_g'], state['opt_d'], state['spread']))
-        _validate_optimizer(self.opt_g, state['opt_g'], require_history=state['completed_steps'] > 0,
-                            completed_steps=state['completed_steps'], generator=True)
+        _validate_optimizer(
+            self.opt_g, state['opt_g'],
+            require_history=state['completed_steps'] > 0 and self.recipe.name != DEFAULT_RECIPE,
+            completed_steps=state['completed_steps'], generator=True,
+        )
         _validate_optimizer(self.opt_d, state['opt_d'], completed_steps=state['completed_steps'])
         history_schema = {phase: _optimizer_history_schema(state['opt_' + phase]) for phase in ('g', 'd')}
         if state.get('optimizer_history_schema') != history_schema:

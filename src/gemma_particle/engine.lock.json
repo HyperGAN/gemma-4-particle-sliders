@@ -1,24 +1,24 @@
 {
   "particlegan": {
-    "url": "https://pypi.org/project/particlegan/0.11.1/",
-    "commit": "d5dec2fe005305082acf382f0939a4bdb51c7131",
-    "version": "0.11.1",
-    "wheel_sha256": "ce9dd51cf2bf0067751c9e6409d05d149ce41c1df98fe3edb0412e3df430de52"
+    "url": "https://pypi.org/project/particlegan/0.16.0/",
+    "commit": "0ee34a042146c8cfda9e0200783870b6b33eee83",
+    "version": "0.16.0",
+    "wheel_sha256": "cd67048585fe310838982784bf3ef78a486d83038373927a01d37e2eeb3814e6"
   },
   "particle_sliders": {
     "url": "https://github.com/HyperGAN/particle-sliders.git",
-    "commit": "ec1161f5d74481be3540cb0dfa63d0e8f8b54e90",
-    "version": "0.15.2",
+    "commit": "317e0c1c1a234db5d440ab3fad97f50b62e0a04b",
+    "version": "0.16.0",
     "sources": {
-      "engine.py": "319653b84699d53a07af7cfff795b2887ba38029dd914aaf905a0ee094a594df",
+      "engine.py": "8e855869fe2f0f3bfd19fe0ccfd2c449a256be84713b7128dfece0ddb155960f",
       "optimizer_policy.py": "412eb6754b4c5587dac7ce58ef63b7fd1f5ffba476cb9ca860422b9cae9ba612",
       "restoration.py": "447352d536d3da81d4035a6f5859ad7b05f0b2abbe9275c5b69faaf080cb7472",
       "backends.py": "383ff6ea3d8ceedbda1c3ff881a41a14c9f5c023188f684d2016206e13ef7256"
     }
   },
   "bridge_provenance": {
-    "engine_sha256": "2d8a87c1d3e67b06ddd09d06f41bba5ec6f3e39be3b8e974dbdbc62d57ac5b27",
-    "manifest_sha256": "9d83626b4486c83956e780f5ba6ce84ba5b10b096689a178a243bea27d645560",
-    "source": "Product-owned RHBI and EMPF bridge adapted from the reviewed historical cohort"
+    "engine_sha256": "b6e5160b48d62a07a1dc4c156c77012a80dbbf262bea370648947fd72f012fde",
+    "manifest_sha256": "62d036327579de81fc681392cf1be1f874eb9c4c5f7d27eb663fc6e1f405b2b3",
+    "source": "Current paired response bridge with stock Unified v17 and explicit RHBI/EMPF options"
   }
 }
