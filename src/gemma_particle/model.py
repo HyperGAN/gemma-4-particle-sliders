@@ -11,6 +11,7 @@ import math
 import torch
 from torch import nn
 from particlegan import init, get_recipe
+from particlegan.recipes import DEFAULT_RECIPE
 from particle_sliders.routed_projection import TinyParticleProjection
 from particle_sliders.backends import AdapterParameters, checkpoint_with_adapter_scale
 from .response_engine import ConditionalResponseEngine, validate_engine_domain
@@ -227,7 +228,7 @@ class Critic(nn.Module):
         return self.net(torch.cat((response, condition), dim=1)).squeeze(-1)
 
 
-def make_game(native, rows, *, preset="rhbi_optimized", steps=1024, batch=8, **options):
+def make_game(native, rows, *, preset=DEFAULT_RECIPE, steps=1024, batch=8, **options):
     if native.slider.union_forwards:
         raise ValueError("Merged Gemma sliders are inference artifacts")
     critic = Critic(native.width).to(device=native.particles.device, dtype=torch.float32)

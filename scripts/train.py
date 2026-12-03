@@ -6,6 +6,7 @@ from pathlib import Path
 import time
 
 import torch
+from particlegan.recipes import DEFAULT_RECIPE
 from gemma_particle.data import read_jsonl
 from gemma_particle.model import make_game, Prepared
 from gemma_particle.runtime import load_native, load_cache, model_identity, save_native, file_hash
@@ -14,19 +15,19 @@ p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--config', type=Path, default=Path('configs/pilot.json'))
 p.add_argument('--cache', type=Path, required=True)
 p.add_argument('--train-tasks', type=Path, default=Path('data/splits-v1/train.jsonl'))
-p.add_argument('--preset', choices=['rhbi_optimized','empf'], required=True)
+p.add_argument('--preset', choices=[DEFAULT_RECIPE, 'rhbi_optimized', 'empf'], default=DEFAULT_RECIPE)
 p.add_argument('--out', type=Path, required=True)
 p.add_argument('--device', required=True)
 p.add_argument('--memory-fraction', type=float, default=.25)
 p.add_argument('--chunk-updates', type=int, default=64)
 p.add_argument('--resume', type=Path)
-p.add_argument('--lr', type=float, help='EMPF base rate; preserve the preset critic and bank multipliers')
+p.add_argument('--lr', type=float, help='base rate for Unified v17 or EMPF; preserve the preset critic and bank multipliers')
 p.add_argument('--gpu-native-polar', action='store_true', help='explicit RHBI CUDA execution derivative; recorded in signature')
 args = p.parse_args()
 if not 1 <= args.chunk_updates <= 1024:
     raise ValueError('bounded positive chunk size required')
-if args.lr is not None and (args.preset != 'empf' or not math.isfinite(args.lr) or args.lr <= 0):
-    raise ValueError('a finite positive base-rate override is supported for EMPF only')
+if args.lr is not None and (args.preset not in (DEFAULT_RECIPE, 'empf') or not math.isfinite(args.lr) or args.lr <= 0):
+    raise ValueError('a finite positive base-rate override is supported for Unified v17 and EMPF')
 config = json.loads(args.config.read_text())
 tasks = read_jsonl(args.train_tasks)
 if any(r['split'] != 'train' for r in tasks):
