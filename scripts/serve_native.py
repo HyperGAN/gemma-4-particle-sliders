@@ -19,13 +19,13 @@ import uvicorn
 
 from gemma_particle.generation import NativeGenerator
 from gemma_particle.official_thinking import state_machine,DEFAULT_WHEEL,WHEEL_SHA256,SOURCE_SHA256
-from gemma_particle.runtime import load_native,model_identity,restore_native,file_hash
+from gemma_particle.runtime import pilot_config,load_native,model_identity,restore_native,file_hash
 from gemma_particle.data import digest
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--config',type=Path,default=Path('configs/pilot.json'))
+    p.add_argument('--config',type=Path,default=None)
     p.add_argument('--device',required=True)
     p.add_argument('--memory-fraction',type=float,default=.35)
     p.add_argument('--served-model',default='gemma-4-e2b-it-qat-w4a16-ct')
@@ -40,7 +40,7 @@ def main():
     torch.set_num_threads(4)
     device=torch.device(args.device)
     if device.type=='cuda':torch.cuda.set_device(device)
-    config=json.loads(args.config.read_text())
+    config=json.loads((args.config or pilot_config(args.native)).read_text())
     state_machine(DEFAULT_WHEEL)  # Validate official policy before allocating GPU memory.
     tokenizer=AutoTokenizer.from_pretrained(config['model'],revision=config['model_revision'],local_files_only=True)
     args.out.mkdir(parents=True,mode=0o700)

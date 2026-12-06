@@ -12,7 +12,7 @@ from gemma_particle.model import make_game, Prepared
 from gemma_particle.runtime import load_native, load_cache, model_identity, save_native, file_hash
 
 p = argparse.ArgumentParser(description=__doc__)
-p.add_argument('--config', type=Path, default=Path('configs/pilot.json'))
+p.add_argument('--config', type=Path, default=None)
 p.add_argument('--cache', type=Path, required=True)
 p.add_argument('--train-tasks', type=Path, default=Path('data/splits-v1/train.jsonl'))
 p.add_argument('--preset', choices=[DEFAULT_RECIPE, 'rhbi_optimized', 'empf'], default=DEFAULT_RECIPE)
@@ -28,7 +28,8 @@ if not 1 <= args.chunk_updates <= 1024:
     raise ValueError('bounded positive chunk size required')
 if args.lr is not None and (args.preset not in (DEFAULT_RECIPE, 'empf') or not math.isfinite(args.lr) or args.lr <= 0):
     raise ValueError('a finite positive base-rate override is supported for Unified v17 and EMPF')
-config = json.loads(args.config.read_text())
+default_config = 'paired-pilot.json' if args.preset == DEFAULT_RECIPE else 'pilot.json'
+config = json.loads((args.config or Path('configs') / default_config).read_text())
 tasks = read_jsonl(args.train_tasks)
 if any(r['split'] != 'train' for r in tasks):
     raise ValueError('TRAIN manifest required')

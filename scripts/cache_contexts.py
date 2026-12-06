@@ -15,7 +15,7 @@ from gemma_particle.prompting import tokenize_context
 from gemma_particle.transport import validate_transport
 
 p = argparse.ArgumentParser(description=__doc__)
-p.add_argument('--config', type=Path, default=Path('configs/pilot.json'))
+p.add_argument('--config', type=Path, default=Path('configs/paired-pilot.json'))
 p.add_argument('--contexts', type=Path, required=True)
 p.add_argument('--train-tasks', type=Path, default=Path('data/splits-v1/train.jsonl'))
 p.add_argument('--out', type=Path, required=True)

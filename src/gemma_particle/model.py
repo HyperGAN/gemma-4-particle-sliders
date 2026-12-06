@@ -14,7 +14,6 @@ from particlegan import init, get_recipe
 from particlegan.recipes import DEFAULT_RECIPE
 from particle_sliders.routed_projection import TinyParticleProjection
 from particle_sliders.backends import AdapterParameters, checkpoint_with_adapter_scale
-from .response_engine import ConditionalResponseEngine, validate_engine_domain
 from .source_identity import require_core_source
 
 
@@ -28,7 +27,7 @@ def text_trunk(model):
 
 
 class Slider(nn.Module):
-    def __init__(self, model, *, rank=8, alpha=8, particles=128, particle_width=4, seed=0, host_profile='float-linear'):
+    def __init__(self, model, *, rank=8, alpha=8, particles=128, particle_width=4, seed=0, host_profile='float-linear', formulation=None):
         super().__init__()
         if particle_width != 4:
             raise ValueError("shared TinyParticleProjection requires four-dimensional particles")
@@ -41,12 +40,21 @@ class Slider(nn.Module):
             raise ValueError('unqualified projection host profile')
         self.host_profile=host_profile
         prefix, trunk = text_trunk(model)
-        self.particles = nn.Parameter(torch.randn(particles, particle_width, device=next(trunk.parameters()).device))
-        # Public table initializer supplies deterministic R2 particle locations.
-        holder = get_recipe('rhbi_optimized', num_particles=particles, z_dim=particle_width).make_prior()
-        init.deterministic_orthogonal_(holder, seed=seed)
-        with torch.no_grad():
-            self.particles.copy_(holder.z.to(self.particles))
+        self.formulation = formulation
+        device = next(trunk.parameters()).device
+        if formulation == "anima-2b-v2":
+            from particle_sliders.anima_v2 import Cycle28Projection, shared_particles
+            if (rank, alpha, particles, particle_width) != (16, 8, 256, 4):
+                raise ValueError("Anima V2 requires rank 16, alpha 8 and a shared 256 × 4 particle bank")
+            self.particles = shared_particles(device=device)
+        elif formulation is None:
+            self.particles = nn.Parameter(torch.randn(particles, particle_width, device=device))
+            holder = get_recipe('rhbi_optimized', num_particles=particles, z_dim=particle_width).make_prior()
+            init.deterministic_orthogonal_(holder, seed=seed)
+            with torch.no_grad():
+                self.particles.copy_(holder.z.to(self.particles))
+        else:
+            raise ValueError(f"Unknown Gemma training formulation {formulation!r}")
         self.adapters = nn.ModuleDict()
         self.hosts = []
         self.union_forwards = []
@@ -57,14 +65,24 @@ class Slider(nn.Module):
                     host = getattr(layer.self_attn, projection, None)
                     if host is None:
                         continue
-                    if type(host) is not host_type or isinstance(getattr(host.forward, "__self__", None), TinyParticleProjection):
+                    owner = getattr(host.forward, "__self__", None)
+                    if (type(host) is not host_type or isinstance(owner, TinyParticleProjection)
+                            or (formulation and isinstance(owner, Cycle28Projection))):
                         raise ValueError("unwrapped projection matching the explicit host profile required")
                     name = f"{prefix}.layers.{i}.self_attn.{projection}"
-                    adapter = TinyParticleProjection(name, host, self.particles, rank=rank, alpha=alpha)
+                    if formulation:
+                        branch_seed = int(hashlib.sha256(f"{seed}:{name}".encode()).hexdigest()[:15], 16)
+                        with torch.random.fork_rng(devices=[]):
+                            torch.random.default_generator.manual_seed(branch_seed)
+                            adapter = Cycle28Projection(name, host, self.particles)
+                    else:
+                        adapter = TinyParticleProjection(name, host, self.particles, rank=rank, alpha=alpha)
                     self.hosts.append((name, host, adapter))
                     key = name.replace(".", "-")
                     self.adapters[key] = adapter
                     adapter.to(device=host.weight.device, dtype=torch.float32)
+                    if formulation:
+                        continue
                     branch_seed = int(hashlib.sha256(f"{seed}:{name}".encode()).hexdigest()[:15], 16)
                     init.deterministic_orthogonal_(adapter, seed=branch_seed)
             if not self.hosts:
@@ -129,7 +147,8 @@ class Native:
             raise ValueError('CPU activation storage requires block checkpointing')
         if checkpoint_profile not in ('block', 'nested_attention_mlp','nested_positional_attention_mlp') or (checkpoint_profile != 'block' and not checkpointing):
             raise ValueError('nested attention/MLP checkpoints require block checkpointing')
-        self.source_cohort=require_core_source()
+        self.formulation = slider_options.get("formulation")
+        self.source_cohort = require_core_source(self.formulation)
         self.activation_storage=activation_storage
         self.checkpoint_profile=checkpoint_profile
         self.last_activation_storage=None
@@ -146,7 +165,13 @@ class Native:
         self.slider = None
         _, self.trunk = text_trunk(model)
         self.width = self.trunk.config.hidden_size
-        validate_engine_domain((1, self.width), response_domain="continuous_vector", penalty_input_domain="continuous")
+        if self.formulation:
+            from particle_sliders.engine import validate_engine_domain as validate_current
+            validate_current((1, self.width), response_domain="continuous_vector",
+                             pg_source_profile="release-0.16.2", penalty_input_domain="continuous")
+        else:
+            from .response_engine import validate_engine_domain
+            validate_engine_domain((1, self.width), response_domain="continuous_vector", penalty_input_domain="continuous")
         model.eval().requires_grad_(False)
         try:
             self.slider = Slider(model, **slider_options)
@@ -196,7 +221,8 @@ class Native:
         return self.hidden(prepared.row.neutral_ids, strength=1)
 
     def metadata(self):
-        return {"protocol": "gemma4-matched-assistant-decision-engine-v1", "model_identity": self.identity,
+        options = {"formulation": self.formulation} if self.formulation else {}
+        return {**options, "protocol": "gemma4-matched-assistant-decision-engine-v1", "model_identity": self.identity,
                 "source_cohort":self.source_cohort,
                 "activation_storage":self.activation_storage,
                 "response": "full native final hidden state", "adapter_names": list(self.network.names),
@@ -231,7 +257,20 @@ class Critic(nn.Module):
 def make_game(native, rows, *, preset=DEFAULT_RECIPE, steps=1024, batch=8, **options):
     if native.slider.union_forwards:
         raise ValueError("Merged Gemma sliders are inference artifacts")
+    if native.formulation == "anima-2b-v2":
+        from particle_sliders.anima_v2 import PairedFormCritic, initialize_fresh, pair_condition
+        from particle_sliders.anima_v2_game import AnimaV2Game
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(0)
+            critic = PairedFormCritic(native.width).to(native.particles.device)
+        initialize_fresh(native.slider, critic, particles=native.particles, seed=0,
+                         cohort_id="gemma-native-anima-v2", source_identity=native.identity)
+        conditions = pair_condition(torch.cat([p.target for p in rows]), torch.cat([p.neutral for p in rows]))
+        return AnimaV2Game(native, rows, critic, particles=native.particles, conditions=conditions,
+                           preset=preset, total_steps=steps, batch_size=batch, seed=0,
+                           response_domain="continuous_vector", **options)
     critic = Critic(native.width).to(device=native.particles.device, dtype=torch.float32)
+    from .response_engine import ConditionalResponseEngine
     return ConditionalResponseEngine(native, rows, critic, particles=native.particles,
                             conditions=torch.cat([p.neutral for p in rows]), preset=preset,
                             total_steps=steps, batch_size=batch, seed=0, ema_decay=None,

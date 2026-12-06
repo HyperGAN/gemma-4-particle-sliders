@@ -4,12 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 from gemma_particle.data import read_jsonl
-from gemma_particle.runtime import load_native, load_cache, model_identity, restore_native, file_hash
+from gemma_particle.runtime import pilot_config,load_native, load_cache, model_identity, restore_native, file_hash
 from gemma_particle.export import collect_activations, export_peft
 from gemma_particle.conversion_probe import validate_probe
 
 p = argparse.ArgumentParser(description=__doc__)
-p.add_argument('--config', type=Path, default=Path('configs/pilot.json'))
+p.add_argument('--config', type=Path, default=None)
 p.add_argument('--native', type=Path, required=True)
 p.add_argument('--cache', type=Path, required=True)
 p.add_argument('--train-tasks', type=Path, default=Path('data/splits-v1/train.jsonl'))
@@ -20,7 +20,7 @@ p.add_argument('--tokens-per-layer', type=int, default=256)
 p.add_argument('--strength', type=float, default=1)
 p.add_argument('--probe-contexts',type=Path,help='explicit issue-only TRAIN probe packet, disjoint from all fitting tasks')
 args = p.parse_args()
-config = json.loads(args.config.read_text())
+config = json.loads((args.config or pilot_config(args.native)).read_text())
 tasks = read_jsonl(args.train_tasks)
 if any(row['split'] != 'train' for row in tasks):
     raise ValueError('TRAIN manifest required')

@@ -1,0 +1,29 @@
+{
+  "seed": 0,
+  "model": "google/gemma-4-E2B-it",
+  "model_revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+  "attn_implementation": "sdpa",
+  "rank": 16,
+  "alpha": 8,
+  "particles": 256,
+  "particle_width": 4,
+  "updates": 1024,
+  "batch_size": 8,
+  "checkpoints": [
+    256,
+    512,
+    1024
+  ],
+  "dev_strengths": [
+    0,
+    0.5,
+    1,
+    1.5
+  ],
+  "weights": "raw",
+  "ema_decay": null,
+  "response": "full native final hidden state at matched assistant decisions",
+  "gpu_policy": "CPU preparation first; share existing GPUs; explicit memory fraction and bounded workload",
+  "status": "Fresh native paired training. Held-out pretrained Gemma effect has not been measured.",
+  "formulation": "anima-2b-v2"
+}
