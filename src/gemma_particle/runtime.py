@@ -31,9 +31,19 @@ def model_identity(config):
     return identity
 
 
+def pilot_config(artifact=None):
+    """Select a pilot for the recorded RAW schema when the caller omits --config."""
+    if artifact is not None:
+        artifact = Path(artifact)
+        metadata = (artifact if artifact.is_dir() else artifact.parent) / "native.json"
+        if metadata.is_file() and json.loads(metadata.read_text()).get("schema") == "gemma4-native-slider-v1":
+            return Path("configs/pilot.json")
+    return Path("configs/paired-pilot.json")
+
+
 def load_native(config, *, device, memory_fraction=.25, checkpointing=True):
     from .source_identity import require_core_source
-    require_core_source()
+    require_core_source(config.get("formulation"))
     activation_storage=config.get('activation_storage','device') if checkpointing else 'device'
     if activation_storage not in ('device','cpu'):
         raise ValueError('unqualified activation storage profile')
@@ -70,7 +80,7 @@ def load_native(config, *, device, memory_fraction=.25, checkpointing=True):
         replace_compressed_linears(model,packed_storage=packed_storage)
         if packed_storage=='cpu':place_cpu_packed_compute(model,device)
     return Native(model, identity=identity, checkpointing=checkpointing, activation_storage=activation_storage,
-                  checkpoint_profile=checkpoint_profile,
+                  checkpoint_profile=checkpoint_profile, formulation=config.get("formulation"),
                   rank=config['rank'], alpha=config['alpha'],
                   host_profile='frozen-ct-w4g32' if quantized else 'float-linear',
                   particles=config['particles'], particle_width=config['particle_width'], seed=config['seed'])
@@ -127,6 +137,9 @@ def save_native(path, native, *, game_signature, completed_steps):
                 "bank_shape": list(native.particles.shape), "completed_steps": completed_steps,
                 "game_signature": game_signature, "weights": "raw", "ema_decay": None,
                 "sha256": file_hash(path/'native.safetensors')}
+    if native.formulation:
+        from particle_sliders.anima_v2 import geometry
+        metadata.update(schema="gemma4-native-anima-v2", formulation=native.formulation, geometry=geometry())
     (path/'native.json').write_text(json.dumps(metadata, indent=2)+'\n')
     return metadata
 
@@ -144,7 +157,14 @@ def restore_native(native, path):
             raise ValueError("Gemma RAW loading expects native.safetensors and native.json")
         path = path.parent
     metadata = json.loads((path/'native.json').read_text())
-    if (metadata['schema'] != 'gemma4-native-slider-v1' or metadata['model_identity'] != native.identity
+    if native.formulation:
+        from particle_sliders.anima_v2 import geometry
+        schema = "gemma4-native-anima-v2"
+        if metadata.get("formulation") != native.formulation or metadata.get("geometry") != geometry():
+            raise ValueError("Gemma RAW paired architecture differs")
+    else:
+        schema = "gemma4-native-slider-v1"
+    if (metadata['schema'] != schema or metadata['model_identity'] != native.identity
             or metadata['rank'] != native.slider.rank or metadata['alpha'] != native.slider.alpha
             or metadata['bank_shape'] != list(native.particles.shape)
             or metadata['weights'] != 'raw' or metadata['ema_decay'] is not None

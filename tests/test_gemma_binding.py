@@ -86,3 +86,38 @@ def test_wide_native_states_keep_continuous_geometry(preset):
         assert game.step()['step'] == 1
     finally:
         native.close()
+
+
+def test_paired_native_gemma_round_trip(tmp_path):
+    from gemma_particle.runtime import save_native, restore_native
+    from particle_sliders.anima_v2 import PROFILE, geometry
+
+    def open_native():
+        return Native(tiny_model(), identity={"model": "reduced-native-gemma4"},
+                      formulation=PROFILE, rank=16, alpha=8, particles=256)
+
+    native = open_native()
+    try:
+        rows = [native.prepare(ContextRow((2, 3, 4 + i), (2, 9, 3, 4 + i), str(i), 0)) for i in range(2)]
+        game = make_game(native, rows, steps=2, batch=2)
+        assert game.signature["formulation"] == geometry()
+        assert len(native.slider.hosts) < len(native.trunk.layers) * 4  # KV-sharing layer omits native K/V.
+        game.step()
+        full = deepcopy(game.state_dict())
+        game.step()
+        after = native.generated(rows[0]).detach()
+        assert torch.isfinite(after).all() and not torch.equal(after, rows[0].neutral)
+        save_native(tmp_path / "raw", native, game_signature=game.signature, completed_steps=2)
+    finally:
+        native.close()
+    native = open_native()
+    try:
+        resumed = make_game(native, rows, steps=2, batch=2)
+        resumed.load_state_dict(full)
+        resumed.step()
+        assert torch.equal(native.generated(rows[0]).detach(), after)
+        restore_native(native, tmp_path / "raw")
+        assert torch.equal(native.generated(rows[0]).detach(), after)
+        assert torch.equal(native.hidden(rows[0].row.neutral_ids, strength=0), rows[0].neutral)
+    finally:
+        native.close()

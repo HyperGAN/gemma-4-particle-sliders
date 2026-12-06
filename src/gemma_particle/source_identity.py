@@ -5,7 +5,20 @@ import json
 from pathlib import Path
 
 
-def require_core_source():
+def require_core_source(formulation=None):
+    if formulation == "anima-2b-v2":
+        from particle_sliders.anima_v2_game import AnimaV2Game, PG_SOURCE_COMMIT, PG_WHEEL_SHA256
+        from particle_sliders.anima_v2 import PG_VERSION, PG_SOURCE_PROFILE
+        if version("particlegan") != PG_VERSION:
+            raise RuntimeError(f"Gemma Anima V2 requires ParticleGAN {PG_VERSION}")
+        import inspect
+        path = Path(inspect.getsourcefile(AnimaV2Game))
+        return dict(pg_version=PG_VERSION, pg_source_profile=PG_SOURCE_PROFILE,
+                    pg_source_commit=PG_SOURCE_COMMIT, pg_release_wheel_sha256=PG_WHEEL_SHA256,
+                    engine_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    if formulation is not None:
+        raise ValueError(f"Unknown Gemma training formulation {formulation!r}")
+
     from particle_sliders import engine as core
     from . import response_engine as bridge_engine
 
