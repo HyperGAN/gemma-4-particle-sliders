@@ -11,10 +11,12 @@ import math
 import torch
 from torch import nn
 from particlegan import init, get_recipe
-from particlegan.recipes import DEFAULT_RECIPE
 from particle_sliders.routed_projection import TinyParticleProjection
 from particle_sliders.backends import AdapterParameters, checkpoint_with_adapter_scale
 from .source_identity import require_core_source
+
+
+DEFAULT_PRESET = "unified_v17"
 
 
 def text_trunk(model):
@@ -166,9 +168,10 @@ class Native:
         _, self.trunk = text_trunk(model)
         self.width = self.trunk.config.hidden_size
         if self.formulation:
+            from particle_sliders.anima_v2 import PG_SOURCE_PROFILE
             from particle_sliders.engine import validate_engine_domain as validate_current
             validate_current((1, self.width), response_domain="continuous_vector",
-                             pg_source_profile="release-0.16.2", penalty_input_domain="continuous")
+                             pg_source_profile=PG_SOURCE_PROFILE, penalty_input_domain="continuous")
         else:
             from .response_engine import validate_engine_domain
             validate_engine_domain((1, self.width), response_domain="continuous_vector", penalty_input_domain="continuous")
@@ -254,7 +257,7 @@ class Critic(nn.Module):
         return self.net(torch.cat((response, condition), dim=1)).squeeze(-1)
 
 
-def make_game(native, rows, *, preset=DEFAULT_RECIPE, steps=1024, batch=8, **options):
+def make_game(native, rows, *, preset=DEFAULT_PRESET, steps=1024, batch=8, **options):
     if native.slider.union_forwards:
         raise ValueError("Merged Gemma sliders are inference artifacts")
     if native.formulation == "anima-2b-v2":

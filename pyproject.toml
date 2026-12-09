@@ -8,8 +8,8 @@ version = "0.2.0"
 description = "Paired-context Particle Sliders for Gemma 4 software engineering agents"
 requires-python = ">=3.11"
 dependencies = ["torch>=2.13,<3", "numpy>=1.26,<3", "requests>=2.32", "safetensors>=0.7", "PyYAML>=6",
-    "particlegan==0.16.2",
-    "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@8b5bdc5fa12877ebf9cf4a87b2dbb8f7c60c4c03#subdirectory=packages/particle-sliders-core",
+    "particlegan==0.17.0",
+    "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@123a1c9f7d37f85d3098b4735a225f8c3a0e6a26#subdirectory=packages/particle-sliders-core",
 ]
 
 [project.optional-dependencies]
