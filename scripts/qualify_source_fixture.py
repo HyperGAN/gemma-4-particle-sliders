@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 import torch
-from particlegan.recipes import DEFAULT_RECIPE
+from gemma_particle.model import DEFAULT_PRESET
 from safetensors.torch import save_file
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests'))
@@ -15,7 +15,7 @@ from test_gemma_binding import fixture,assert_equal
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--preset',choices=[DEFAULT_RECIPE, 'rhbi_optimized', 'empf'],default=DEFAULT_RECIPE)
+    p.add_argument('--preset',choices=[DEFAULT_PRESET, 'rhbi_optimized', 'empf'],default=DEFAULT_PRESET)
     p.add_argument('--out',type=Path,required=True)
     p.add_argument('--foreign-checkpoint',type=Path)
     args=p.parse_args()
