@@ -20,7 +20,6 @@ import platform
 import torch
 from torch import nn
 from particlegan import get_recipe, scale_learning_rates
-from particlegan.recipes import DEFAULT_RECIPE
 from particlegan.training import bind_formulation_records
 from particlegan.optim.constraint_geometry import constraint_geometry_backward
 from particle_sliders import engine as shared_engine, restoration
@@ -29,8 +28,15 @@ from particle_sliders.restoration import _RESTORATION_FAILED, _restore_all, nati
 
 from particle_sliders.engine import (
     PG_VERSION, PG_SOURCE_PROFILE, PG_SOURCE_COMMIT, PG_WHEEL_SHA256,
-    _DOMAIN_PAIRS, _released_sources, validate_engine_domain,
+    _released_sources, validate_engine_domain,
 )
+
+# Core 0.17.0 no longer exports its qualified source/domain pairs; the bridge
+# keeps admitting only the installed release profile with an explicit domain.
+_DOMAIN_PAIRS = ((PG_SOURCE_PROFILE, 'auto'), (PG_SOURCE_PROFILE, 'continuous'))
+# ParticleGAN 0.17.0 moved its DEFAULT_RECIPE to unified_v19; the bridge keeps
+# stock Unified v17 as its default, as core 0.17.0's engine does.
+DEFAULT_PRESET = 'unified_v17'
 
 
 def _implementation_sources(backend, critic, provider=None):
@@ -242,7 +248,7 @@ class ConditionalResponseEngine:
 
     def __init__(self, backend, prepared_rows, critic, *, conditions=None, particles=None,
                  response_domain='continuous_field', response_scale=1.0,
-                 preset=DEFAULT_RECIPE, batch_size=2, seed=0, total_steps=256,
+                 preset=DEFAULT_PRESET, batch_size=2, seed=0, total_steps=256,
                  sigma=1.0, recipe_overrides=None, sampling='balanced',
                  optimizer_dense_profile='recipe', ema_decay=None,
                  pg_source_profile=PG_SOURCE_PROFILE, penalty_input_domain='auto'):
@@ -250,7 +256,7 @@ class ConditionalResponseEngine:
             raise RuntimeError('ConditionalResponseEngine requires particlegan==' + PG_VERSION + ' with an exact admitted source profile')
         if (pg_source_profile, penalty_input_domain) not in _DOMAIN_PAIRS:
             raise ValueError('PG source profile and declared penalty domain must be an explicitly qualified pair')
-        if preset not in (DEFAULT_RECIPE, 'rhbi_optimized', 'empf'):
+        if preset not in (DEFAULT_PRESET, 'rhbi_optimized', 'empf'):
             raise ValueError('choose stock Unified v17 or an explicit RHBI/EMPF recipe')
         if ema_decay is not None:
             raise ValueError('weight EMA is prohibited; use ema_decay=None')
@@ -602,7 +608,7 @@ class ConditionalResponseEngine:
         _finite_tree((state['opt_g'], state['opt_d'], state['spread']))
         _validate_optimizer(
             self.opt_g, state['opt_g'],
-            require_history=state['completed_steps'] > 0 and self.recipe.name != DEFAULT_RECIPE,
+            require_history=state['completed_steps'] > 0 and self.recipe.name != DEFAULT_PRESET,
             completed_steps=state['completed_steps'], generator=True,
         )
         _validate_optimizer(self.opt_d, state['opt_d'], completed_steps=state['completed_steps'])

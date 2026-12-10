@@ -21,6 +21,10 @@ from test_confirmation import access_fixture
 from test_conversion_handoff import put
 from test_dev_evidence import contract
 
+_ROOT = Path(__file__).resolve().parents[1]
+needs_harness_venv = pytest.mark.skipif(not (_ROOT / '.harness-venv/bin/python').exists(),
+    reason='needs the separate .harness-venv environment (official swegemma wheel from authenticated Kaggle inputs), absent on CI')
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -130,6 +134,7 @@ def test_candidate_and_base_aliases_keep_the_original_baseline_engine_contract(t
     with pytest.raises(ValueError, match='matched DEV'): validate_confirmation_server(scope, selected, learned=True)
 
 
+@needs_harness_venv
 @pytest.mark.parametrize('script', ['run_trajectories.py', 'verify_trajectories.py', 'verify_controls.py'])
 def test_real_cli_rejects_incomplete_access_before_task_or_reference_reads(tmp_path, script):
     access = tmp_path / 'incomplete-access.json'; put(access, {'schema': 'CPU incomplete fixture'})

@@ -2,8 +2,14 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import pytest
+
+_ROOT = Path(__file__).resolve().parents[1]
+needs_harness_venv = pytest.mark.skipif(not (_ROOT / '.harness-venv/bin/python').exists(),
+    reason='needs the separate .harness-venv environment (official swegemma wheel from authenticated Kaggle inputs), absent on CI')
 
 
+@needs_harness_venv
 def test_actual_official_compiler_and_adk_use_adapter_alias_for_decisions_and_summaries(tmp_path):
     root=Path(__file__).resolve().parents[1]
     env=dict(os.environ,CUDA_VISIBLE_DEVICES='',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1')
@@ -20,6 +26,7 @@ def test_actual_official_compiler_and_adk_use_adapter_alias_for_decisions_and_su
     assert receipt['synthetic_adapter'] and not receipt['pretrained_inference']
 
 
+@needs_harness_venv
 def test_candidate_cli_rejects_teacher_prompt_combination_before_execution(tmp_path):
     root=Path(__file__).resolve().parents[1]
     result=subprocess.run([str(root/'.harness-venv/bin/python'),'scripts/run_trajectories.py',

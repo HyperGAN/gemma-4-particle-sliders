@@ -20,6 +20,10 @@ from gemma_particle.lora_serving import BASE_ALIAS
 from test_confirmation_environments import environment_fixture
 from test_conversion_handoff import put
 
+_ROOT = Path(__file__).resolve().parents[1]
+needs_harness_venv = pytest.mark.skipif(not (_ROOT / '.harness-venv/bin/python').exists(),
+    reason='needs the separate .harness-venv environment (official swegemma wheel from authenticated Kaggle inputs), absent on CI')
+
 ROOT=Path(__file__).resolve().parents[1]
 
 
@@ -117,6 +121,7 @@ def test_partial_changed_or_rebound_evidence_cannot_complete_confirmation(tmp_pa
     with pytest.raises(ValueError):compare_confirmation_pair(paths,scope,claim,env)
 
 
+@needs_harness_venv
 @pytest.mark.parametrize('script',['run_confirmation_pair.py','compare_confirmation.py'])
 def test_real_pair_clis_keep_unreleased_tasks_and_environments_unopened(tmp_path,script):
     access=tmp_path/'incomplete.json';put(access,{'schema':'CPU incomplete access'})
