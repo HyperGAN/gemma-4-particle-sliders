@@ -88,9 +88,12 @@ def test_wide_native_states_keep_continuous_geometry(preset):
         native.close()
 
 
-def test_paired_native_gemma_round_trip(tmp_path):
+@pytest.mark.parametrize("profile", ["joint2", "anima_v2"])
+def test_paired_native_gemma_round_trip(tmp_path, profile):
+    from importlib import import_module
     from gemma_particle.runtime import save_native, restore_native
-    from particle_sliders.anima_v2 import PROFILE, geometry
+    source = import_module(f"particle_sliders.{profile}")
+    PROFILE, geometry = source.PROFILE, source.geometry
 
     def open_native():
         return Native(tiny_model(), identity={"model": "reduced-native-gemma4"},
@@ -101,6 +104,9 @@ def test_paired_native_gemma_round_trip(tmp_path):
         rows = [native.prepare(ContextRow((2, 3, 4 + i), (2, 9, 3, 4 + i), str(i), 0)) for i in range(2)]
         game = make_game(native, rows, steps=2, batch=2)
         assert game.signature["formulation"] == geometry()
+        if profile == "joint2":
+            assert PROFILE == "particle-joint2-r16-v1"
+            assert len({id(adapter.net) for _, _, adapter in native.slider.hosts}) == 1
         assert len(native.slider.hosts) < len(native.trunk.layers) * 4  # KV-sharing layer omits native K/V.
         game.step()
         full = deepcopy(game.state_dict())

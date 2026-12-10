@@ -25,5 +25,5 @@
   "response": "full native final hidden state at matched assistant decisions",
   "gpu_policy": "CPU preparation first; share existing GPUs; explicit memory fraction and bounded workload",
   "status": "Fresh native paired training. Held-out pretrained Gemma effect has not been measured.",
-  "formulation": "anima-2b-v2"
+  "formulation": "particle-joint2-r16-v1"
 }

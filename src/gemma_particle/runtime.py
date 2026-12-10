@@ -124,6 +124,15 @@ def load_cache(path, *, identity, train_ids, device='cpu'):
     return rows, index
 
 
+def _paired_schema(formulation):
+    """RAW sidecar schema and geometry: joint2 for fresh runs, anima-2b-v2 for archived RAWs."""
+    if formulation == "particle-joint2-r16-v1":
+        from particle_sliders.joint2 import geometry
+        return "gemma4-native-joint2", geometry
+    from particle_sliders.anima_v2 import geometry
+    return "gemma4-native-anima-v2", geometry
+
+
 def save_native(path, native, *, game_signature, completed_steps):
     path = Path(path)
     if native.slider.union_forwards:
@@ -138,8 +147,8 @@ def save_native(path, native, *, game_signature, completed_steps):
                 "game_signature": game_signature, "weights": "raw", "ema_decay": None,
                 "sha256": file_hash(path/'native.safetensors')}
     if native.formulation:
-        from particle_sliders.anima_v2 import geometry
-        metadata.update(schema="gemma4-native-anima-v2", formulation=native.formulation, geometry=geometry())
+        schema, geometry = _paired_schema(native.formulation)
+        metadata.update(schema=schema, formulation=native.formulation, geometry=geometry())
     (path/'native.json').write_text(json.dumps(metadata, indent=2)+'\n')
     return metadata
 
@@ -158,8 +167,7 @@ def restore_native(native, path):
         path = path.parent
     metadata = json.loads((path/'native.json').read_text())
     if native.formulation:
-        from particle_sliders.anima_v2 import geometry
-        schema = "gemma4-native-anima-v2"
+        schema, geometry = _paired_schema(native.formulation)
         if metadata.get("formulation") != native.formulation or metadata.get("geometry") != geometry():
             raise ValueError("Gemma RAW paired architecture differs")
     else:
