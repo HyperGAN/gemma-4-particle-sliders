@@ -51,14 +51,15 @@ class Slider(nn.Module):
         from particle_sliders.joint2 import SharedNetProjection
         if formulation in PAIRED_FORMULATIONS:
             # Fresh paired runs train the joint2 winner; archived anima-2b-v2 (cycle28) RAWs still load.
-            from particle_sliders import anima_v2, joint2
+            from particle_sliders.paired_profiles import paired_profile
             if (rank, alpha, particles, particle_width) != (16, 8, 256, 4):
                 raise ValueError("The paired profiles require rank 16, alpha 8 and a shared 256 × 4 particle bank")
-            profile = joint2 if formulation == JOINT2 else anima_v2
-            self.particles = profile.shared_particles(device=device)
-            if formulation == JOINT2:
-                # One shared mixing net for every branch, owned and saved here once.
-                self.net = joint2.shared_net(device=device)
+            paired = paired_profile(formulation)
+            self.particles, net = paired.bank(device=device)
+            nets = () if net is None else (net,)
+            if nets:
+                # joint2: one shared mixing net for every branch, owned and saved here once.
+                self.net = net
         elif formulation is None:
             self.particles = nn.Parameter(torch.randn(particles, particle_width, device=device))
             holder = get_recipe('rhbi_optimized', num_particles=particles, z_dim=particle_width).make_prior()
@@ -86,10 +87,7 @@ class Slider(nn.Module):
                         branch_seed = int(hashlib.sha256(f"{seed}:{name}".encode()).hexdigest()[:15], 16)
                         with torch.random.fork_rng(devices=[]):
                             torch.random.default_generator.manual_seed(branch_seed)
-                            if formulation == JOINT2:
-                                adapter = SharedNetProjection(name, host, self.particles, self.net)
-                            else:
-                                adapter = Cycle28Projection(name, host, self.particles)
+                            adapter = paired.projection(name, host, self.particles, *nets)
                     else:
                         adapter = TinyParticleProjection(name, host, self.particles, rank=rank, alpha=alpha)
                     self.hosts.append((name, host, adapter))
@@ -273,29 +271,17 @@ class Critic(nn.Module):
 def make_game(native, rows, *, preset=DEFAULT_PRESET, steps=1024, batch=8, **options):
     if native.slider.union_forwards:
         raise ValueError("Merged Gemma sliders are inference artifacts")
-    if native.formulation == JOINT2:
-        from particle_sliders.joint2 import JointComparatorCritic, initialize_fresh, pair_condition
-        from particle_sliders.joint2_game import Joint2Game
+    if native.formulation in PAIRED_FORMULATIONS:
+        # Archived anima-2b-v2 runs keep their own critic and game (AnimaV2Game).
+        from particle_sliders.paired_profiles import paired_conditions, paired_profile
+        paired = paired_profile(native.formulation)
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(0)
-            critic = JointComparatorCritic(native.width).to(native.particles.device)
-        initialize_fresh(native.slider, critic, particles=native.particles, seed=0,
-                         cohort_id="gemma-native-joint2", source_identity=native.identity)
-        conditions = pair_condition(torch.cat([p.target for p in rows]), torch.cat([p.neutral for p in rows]))
-        return Joint2Game(native, rows, critic, particles=native.particles, conditions=conditions,
-                          preset=preset, total_steps=steps, batch_size=batch, seed=0,
-                          response_domain="continuous_vector", **options)
-    if native.formulation == CYCLE28:
-        # Archived anima-2b-v2 runs keep their original game so their checkpoints resume.
-        from particle_sliders.anima_v2 import PairedFormCritic, initialize_fresh, pair_condition
-        from particle_sliders.anima_v2_game import AnimaV2Game
-        with torch.random.fork_rng(devices=[]):
-            torch.random.default_generator.manual_seed(0)
-            critic = PairedFormCritic(native.width).to(native.particles.device)
-        initialize_fresh(native.slider, critic, particles=native.particles, seed=0,
-                         cohort_id="gemma-native-anima-v2", source_identity=native.identity)
-        conditions = pair_condition(torch.cat([p.target for p in rows]), torch.cat([p.neutral for p in rows]))
-        return AnimaV2Game(native, rows, critic, particles=native.particles, conditions=conditions,
+            critic = paired.critic(native.width).to(native.particles.device)
+        cohort = "gemma-native-joint2" if native.formulation == JOINT2 else "gemma-native-anima-v2"
+        paired.module.initialize_fresh(native.slider, critic, particles=native.particles, seed=0,
+                                       cohort_id=cohort, source_identity=native.identity)
+        return paired.game(native, rows, critic, particles=native.particles, conditions=paired_conditions(rows),
                            preset=preset, total_steps=steps, batch_size=batch, seed=0,
                            response_domain="continuous_vector", **options)
     critic = Critic(native.width).to(device=native.particles.device, dtype=torch.float32)
