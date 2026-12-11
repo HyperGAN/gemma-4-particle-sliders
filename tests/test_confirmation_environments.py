@@ -16,6 +16,10 @@ from gemma_particle.harness_identity import sha256_file, wheel_identity
 from test_confirmation_execution import execution_fixture
 from test_conversion_handoff import put
 
+_ROOT = Path(__file__).resolve().parents[1]
+needs_harness_venv = pytest.mark.skipif(not (_ROOT / '.harness-venv/bin/python').exists(),
+    reason='needs the separate .harness-venv environment (official swegemma wheel from authenticated Kaggle inputs), absent on CI')
+
 ROOT=Path(__file__).resolve().parents[1]
 
 
@@ -115,6 +119,7 @@ def cli(script,*arguments):
         cwd=ROOT,env=env,capture_output=True,text=True)
 
 
+@needs_harness_venv
 def test_fetch_plan_all_fixed_assets_needs_no_kaggle_import_or_network(tmp_path):
     access,_=execution_fixture(tmp_path);out=tmp_path/'asset-plan'
     result=cli('fetch_official_inputs.py','--confirmation-access',access,'--all-confirmation','--plan-only','--out',out)
@@ -124,6 +129,7 @@ def test_fetch_plan_all_fixed_assets_needs_no_kaggle_import_or_network(tmp_path)
     assert plan['provider_sizes_verified'] is False
 
 
+@needs_harness_venv
 @pytest.mark.parametrize('script',['fetch_official_inputs.py','verify_confirmation_environments.py'])
 def test_real_cli_denies_unreleased_access_before_assets_or_reference_metadata(tmp_path,script):
     access=tmp_path/'incomplete.json';put(access,{'schema':'CPU incomplete access fixture'})

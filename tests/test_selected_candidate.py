@@ -19,6 +19,10 @@ from test_conversion_handoff import put
 from test_kaggle_candidate import fixture, module
 from test_learned_effect import protocol_fixture, response
 
+_ROOT = Path(__file__).resolve().parents[1]
+needs_harness_venv = pytest.mark.skipif(not (_ROOT / '.harness-venv/bin/python').exists(),
+    reason='needs the separate .harness-venv environment (official swegemma wheel from authenticated Kaggle inputs), absent on CI')
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -119,6 +123,7 @@ def test_selected_effect_reaudits_every_actual_http_exchange(tmp_path, damage):
         assert len(exchanges) == 24
 
 
+@needs_harness_venv
 def test_real_selected_preparation_cli_rejects_unreleased_access_before_other_inputs(tmp_path):
     access = tmp_path / 'access.json'; put(access, {'schema': 'CPU incomplete access'})
     command = [str(ROOT / '.harness-venv/bin/python'), str(ROOT / 'scripts/prepare_selected_candidate.py'),

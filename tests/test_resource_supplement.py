@@ -15,6 +15,10 @@ from gemma_particle.resource_supplement import (validate_resource_declaration, p
 from test_conversion_handoff import put
 from test_hardware_evidence import hardware_fixture
 
+_ROOT = Path(__file__).resolve().parents[1]
+needs_harness_venv = pytest.mark.skipif(not (_ROOT / '.harness-venv/bin/python').exists(),
+    reason='needs the separate .harness-venv environment (official swegemma wheel from authenticated Kaggle inputs), absent on CI')
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -185,6 +189,7 @@ def test_recovered_base_task_binds_the_original_qualified_slot(tmp_path, damage)
             audit_task_slot(new, result, record, manifest, slot, resource)
 
 
+@needs_harness_venv
 def test_actual_comparison_cli_rejects_unqualified_policy_before_result_or_task_reads(tmp_path):
     policy = tmp_path / 'incomplete.json'; put(policy, {'schema': 'CPU incomplete policy'})
     command = [str(ROOT / '.harness-venv/bin/python'), str(ROOT / 'scripts/compare_dev_conditions.py'),

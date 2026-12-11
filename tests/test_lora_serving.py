@@ -10,6 +10,12 @@ from safetensors.torch import save_file
 from gemma_particle.adapters import adapter_identity
 from gemma_particle.lora_serving import BASE_REPO,BASE_REVISION,BASE_ALIAS,prepare_lora,lora_launch,compare_alias_effects
 
+_ROOT = Path(__file__).resolve().parents[1]
+needs_harness_venv = pytest.mark.skipif(not (_ROOT / '.harness-venv/bin/python').exists(),
+    reason='needs the separate .harness-venv environment (official swegemma wheel from authenticated Kaggle inputs), absent on CI')
+needs_vllm_venv = pytest.mark.skipif(not (_ROOT / '.vllm-venv/bin/python').exists(),
+    reason='needs the separate .vllm-venv environment (official vLLM wheel), absent on CI')
+
 
 def fixture_packet(tmp_path):
     rows={}
@@ -23,6 +29,7 @@ def fixture_packet(tmp_path):
     return path
 
 
+@needs_harness_venv
 def test_cpu_plan_preserves_fixture_isolation_and_all_declared_aliases(tmp_path):
     root=Path(__file__).resolve().parents[1];packet=fixture_packet(tmp_path)
     out=tmp_path/'plan';env=dict(os.environ,CUDA_VISIBLE_DEVICES='')
@@ -53,6 +60,7 @@ def test_changed_fixture_or_conversion_bytes_fail_before_launch(tmp_path):
     with pytest.raises(ValueError,match='does not match'):prepare_lora(config,adapter=tmp_path/'zero',conversion_report=report)
 
 
+@needs_vllm_venv
 def test_real_official_vllm_lora_parser_accepts_prepared_aliases_without_cuda(tmp_path):
     root=Path(__file__).resolve().parents[1];packet=fixture_packet(tmp_path)
     config={'model':BASE_REPO,'model_revision':BASE_REVISION}

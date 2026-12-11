@@ -11,6 +11,10 @@ from gemma_particle.data import digest
 from gemma_particle.history import NO_COMPACTION,OFFICIAL_COMPACTION,history_contract,is_assistant_decision
 from test_data import arms
 
+_ROOT = Path(__file__).resolve().parents[1]
+needs_harness_venv = pytest.mark.skipif(not (_ROOT / '.harness-venv/bin/python').exists(),
+    reason='needs the separate .harness-venv environment (official swegemma wheel from authenticated Kaggle inputs), absent on CI')
+
 
 def compacted_arms():
     rows=arms()
@@ -53,6 +57,7 @@ def test_auxiliary_tag_cannot_hide_tool_decisions_or_cross_history_profiles():
     assert history_contract(OFFICIAL_COMPACTION)['compaction']['token_threshold']==14336
 
 
+@needs_harness_venv
 def test_actual_compiler_clones_preserve_one_history_journal(tmp_path):
     root=Path(__file__).resolve().parents[1]
     env=dict(os.environ,CUDA_VISIBLE_DEVICES='',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1')
