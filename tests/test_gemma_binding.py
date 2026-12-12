@@ -53,9 +53,12 @@ def test_native_gemma4_updates_resume_and_off_parity(preset):
         assert torch.equal(off, native.generated(rows[0]))  # zero-up constructor
         assert game.recipe.ema_decay == 0
         if preset is None:
-            assert game.recipe.name == "unified_v17"
-            assert game.recipe.optimizer_family == "unified_v17_equil"
+            assert game.recipe.name == "unified_v20"
+            assert game.recipe.optimizer_family == "unified_v20_equil"
+            phase = game.opt_d.record.etc_phase
         game.step()
+        if preset is None:
+            assert game.opt_d.record.etc_phase != phase
         packet = game.state_dict()
         expected = game.step()
         expected_state = game.state_dict()
@@ -75,7 +78,7 @@ def test_native_gemma4_updates_resume_and_off_parity(preset):
         native.close()
 
 
-@pytest.mark.parametrize("preset", ["unified_v17", "rhbi_optimized", "empf"])
+@pytest.mark.parametrize("preset", ["unified_v20", "rhbi_optimized", "empf"])
 def test_wide_native_states_keep_continuous_geometry(preset):
     native = Native(tiny_model(hidden_size=192), identity={"fixture":"wide-random-Gemma4"})
     try:

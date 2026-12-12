@@ -16,7 +16,7 @@ from particle_sliders.backends import AdapterParameters, checkpoint_with_adapter
 from .source_identity import require_core_source
 
 
-DEFAULT_PRESET = "unified_v17"
+DEFAULT_PRESET = "unified_v20"
 JOINT2 = "particle-joint2-r16-v1"  # fresh paired training: the joint2 leaderboard winner
 CYCLE28 = "anima-2b-v2"  # archived paired RAWs and checkpoints
 PAIRED_FORMULATIONS = (JOINT2, CYCLE28)

@@ -1,6 +1,6 @@
 # Gemma 4 Particle Sliders
 
-An application of [paired-context behavior learning](https://huggingface.co/blog/ntc-ai/particle-sliders-learn-the-behavior-keep-the-quest) to the [Gemma 4 Developer Agent competition](https://www.kaggle.com/competitions/gemma-4-developer-agent), using Particle Sliders core **0.17.0** and official ParticleGAN **0.17.0** for fresh paired training. The EMPF and RHBI results below predate the joint2 port and used core 0.16.0 with ParticleGAN 0.16.0.
+An application of [paired-context behavior learning](https://huggingface.co/blog/ntc-ai/particle-sliders-learn-the-behavior-keep-the-quest) to the [Gemma 4 Developer Agent competition](https://www.kaggle.com/competitions/gemma-4-developer-agent), using Particle Sliders core **0.18.0** and official ParticleGAN **0.18.0** for fresh paired training. The EMPF and RHBI results below predate the joint2 port and used core 0.16.0 with ParticleGAN 0.16.0.
 
 **Work in progress.** Both Kaggle OFF controls exceeded the notebook runtime limit and ended without scores. Learned repair quality and leaderboard performance remain unmeasured. [Official OFF controls](docs/official-submission.md)
 
@@ -54,8 +54,8 @@ The [dataset-backed candidate notebook](docs/kaggle-candidate-packaging.md) pres
 
 | Component | Current evidence |
 |---|---|
-| ParticleGAN | PyPI release 0.16.0, exact release source and wheel hashes pinned |
-| Particle Sliders | Core 0.16.0 at `317e0c1c`, with a product-owned paired response binding |
+| ParticleGAN | PyPI release 0.18.0, exact release source and wheel hashes pinned |
+| Particle Sliders | Core 0.18.0 at `e61aea24`, with a product-owned paired response binding |
 | Gemma binding | Actual small random Gemma 4 architecture on CPU; updates, frozen base, exact OFF and resume checked |
 | PEFT conversion | Approximation metrics and loading through the real PEFT loader checked on the CPU fixture |
 | Submission | Prompt baseline compiled by official `adk-submission==0.2.13`; no inference during this check |
@@ -69,7 +69,7 @@ The [dataset-backed candidate notebook](docs/kaggle-candidate-packaging.md) pres
 | Competition | Both official OFF controls are terminal and unscored after exceeding the notebook runtime limit. [Official OFF controls](docs/official-submission.md) |
 
 [sources.lock.json](sources.lock.json) records the current source identities.
-Fresh native Gemma training uses the `particle-joint2-r16-v1` formulation, the current leaderboard winner, on every available attention Q/K/V/O projection. KV-sharing layers expose only their native projections. Rank-16, alpha-8 branches share one 256 × 4 cloud and one width-384 mixing net across the model, each with its own router. For each matched assistant decision, the joint2 critic reads the [candidate, target, neutral] last-token triplet in one width-128 spectrally normalized encoder and scores `0.5 * (J(c, t, n) - J(t, c, n))`, so the target itself scores exactly zero. Archived `anima-2b-v2` (cycle28) RAWs and checkpoints still load when their config names that formulation. The stock ParticleGAN 0.17.0 `Joint2Game` uses Unified v17, common noise σ = 0.15, response scale 1 and live RAW weights. `scripts/cache_contexts.py` and `scripts/train.py` use `configs/paired-pilot.json` by default. Explicit earlier EMPF and RHBI recipes and source-bound artifacts can be reproduced in their [original pinned environment](https://github.com/HyperGAN/gemma-4-particle-sliders/tree/a5ac43e8c9786ed353dbcbd1d6c30db8e2e97954).
+Fresh native Gemma training uses the `particle-joint2-r16-v1` formulation, the current leaderboard winner, on every available attention Q/K/V/O projection. KV-sharing layers expose only their native projections. Rank-16, alpha-8 branches share one 256 × 4 cloud and one width-384 mixing net across the model, each with its own router. For each matched assistant decision, the joint2 critic reads the [candidate, target, neutral] last-token triplet in one width-128 spectrally normalized encoder and scores `0.5 * (J(c, t, n) - J(t, c, n))`, so the target itself scores exactly zero. Archived `anima-2b-v2` (cycle28) RAWs and checkpoints still load when their config names that formulation. The stock ParticleGAN 0.18.0 `Joint2Game` uses Unified v20, common noise σ = 0.15, response scale 1 and live RAW weights. `scripts/cache_contexts.py` and `scripts/train.py` use `configs/paired-pilot.json` by default. Explicit earlier EMPF and RHBI recipes and source-bound artifacts can be reproduced in their [original pinned environment](https://github.com/HyperGAN/gemma-4-particle-sliders/tree/a5ac43e8c9786ed353dbcbd1d6c30db8e2e97954).
 
 
 Install PyTorch appropriate to the machine first. The tested training environment uses Python 3.11, Torch 2.14.1, and Transformers 5.13.1. The competition harness requires a separate Python 3.12 environment.
