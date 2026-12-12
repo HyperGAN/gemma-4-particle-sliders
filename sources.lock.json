@@ -1,19 +1,20 @@
 {
   "particlegan": {
-    "url": "https://pypi.org/project/particlegan/0.17.0/",
-    "commit": "9a6610f08368666829ea677263e5192aaf67aeca",
-    "version": "0.17.0",
-    "wheel_sha256": "5d52129818c3ebca9a89b74721da794176b29aa06a7e7e54dfe605c969b8924d"
+    "url": "https://pypi.org/project/particlegan/0.18.0/",
+    "commit": "9d0ce9697bd0f67b844e6a60e60f5a118d3b3dc9",
+    "version": "0.18.0",
+    "wheel_sha256": "78d6c4ae71745f9da769792e64e91bab45648ea361ac895608db2e5fe930d9b8"
   },
   "particle_sliders": {
     "url": "https://github.com/HyperGAN/particle-sliders.git",
-    "commit": "d19d573645001a4bdffebe933d79911319965d21",
-    "version": "0.17.0",
+    "commit": "e61aea24da8bbc427b04c779f0d628afd45303ed",
+    "version": "0.18.0",
     "sources": {
-      "engine.py": "83d92c417028d0eeaf9a5e4d648861429c97e174cdae1208da03ab054d91eac3",
+      "engine.py": "35f04aba98aca9bfa2a4fdf2f66b40f778d4b2223cb55b1db6681b58a9320458",
       "optimizer_policy.py": "412eb6754b4c5587dac7ce58ef63b7fd1f5ffba476cb9ca860422b9cae9ba612",
       "restoration.py": "447352d536d3da81d4035a6f5859ad7b05f0b2abbe9275c5b69faaf080cb7472",
-      "backends.py": "383ff6ea3d8ceedbda1c3ff881a41a14c9f5c023188f684d2016206e13ef7256"
+      "backends.py": "383ff6ea3d8ceedbda1c3ff881a41a14c9f5c023188f684d2016206e13ef7256",
+      "_release.py": "db6f43d6417c734500ea4e91ea5e36d1abd3bc9f1767c02474542f214c68595d"
     }
   },
   "article_reference": {
@@ -22,9 +23,9 @@
     "code_copied": false
   },
   "bridge_provenance": {
-    "engine_sha256": "bc3a6759efa1d3a79bfcee50f0c6f0743cc090c8c88ee16c107ef37718a0f5e5",
-    "manifest_sha256": "f3de267f822dc665c3146ef408e4a3226092170e4b74e80214c76c4897f6372b",
-    "source": "Current paired response bridge with stock Unified v17 and explicit RHBI/EMPF options"
+    "engine_sha256": "02b3a65cd7e8c5291d6382a7c7cc3f625cb10c23e70ac6107b40dfc38a3d8bca",
+    "manifest_sha256": "69ac5da5c4ba0630c1e2187b21ff3faa4f2ab6dabbd6657a578ff3801424eec4",
+    "source": "Current paired response bridge with stock Unified v20 and explicit RHBI/EMPF options"
   },
   "native_thinking_policy": {
     "source": "https://www.kaggle.com/datasets/metric/gemma-4-developer-agent-wheelhouse",
