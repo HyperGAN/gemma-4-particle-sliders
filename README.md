@@ -55,7 +55,7 @@ The [dataset-backed candidate notebook](docs/kaggle-candidate-packaging.md) pres
 | Component | Current evidence |
 |---|---|
 | ParticleGAN | PyPI release 0.18.0, exact release source and wheel hashes pinned |
-| Particle Sliders | Core 0.18.0 at `e61aea24`, with a product-owned paired response binding |
+| Particle Sliders | Core 0.18.0 at `9700a8ef`, with a product-owned paired response binding |
 | Gemma binding | Actual small random Gemma 4 architecture on CPU; updates, frozen base, exact OFF and resume checked |
 | PEFT conversion | Approximation metrics and loading through the real PEFT loader checked on the CPU fixture |
 | Submission | Prompt baseline compiled by official `adk-submission==0.2.13`; no inference during this check |
