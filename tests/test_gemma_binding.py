@@ -134,7 +134,7 @@ def test_paired_native_gemma_round_trip(tmp_path, profile):
         path.write_text(json.dumps(metadata))
         restore_native(native, tmp_path / "raw")
         assert torch.equal(native.generated(rows[0]).detach(), after)
-        metadata["game_signature"]["pg_version"] = "0.18.0"
+        metadata["game_signature"]["pg_version"] = "0.18.1"
         path.write_text(json.dumps(metadata))
         with pytest.raises(ValueError, match="architecture differs"):
             restore_native(native, tmp_path / "raw")
