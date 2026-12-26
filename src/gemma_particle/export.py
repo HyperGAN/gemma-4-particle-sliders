@@ -73,12 +73,17 @@ def export_peft(native, fit, probe, destination, *, base_model_name, strength=1,
         raise ValueError("fit and probe tasks overlap")
     weights, metrics = {}, {}
     for name, _, adapter in native.slider.hosts:
-        x = fit[name].to(device=adapter.lora_down.weight.device, dtype=torch.float32)
+        if native.formulation:
+            project, route, up = adapter.down, adapter.routed, adapter.up
+        else:
+            project, route, up = adapter.lora_down, adapter.bridge, adapter.lora_up
+        x = fit[name].to(device=project.weight.device, dtype=torch.float32)
         test = probe[name].to(x)
-        targets = adapter.bridge(adapter.lora_down(x), native.particles)
+        # PEFT applies alpha / rank itself. Fit the routed bottleneck before that gain.
+        targets = route(project(x), native.particles)
         down, ridge = fit_routed_down(x, targets)
-        truth = adapter.lora_up(adapter.bridge(adapter.lora_down(test), native.particles))
-        approximation = adapter.lora_up(test @ down.T)
+        truth = up(route(project(test), native.particles))
+        approximation = up(test @ down.T)
         error = (truth - approximation).square().mean().sqrt()
         norm = truth.square().mean().sqrt()
         metrics[name] = {"fit_tokens": len(x), "probe_tokens": len(test), "ridge": float(ridge),
@@ -86,7 +91,7 @@ def export_peft(native, fit, probe, destination, *, base_model_name, strength=1,
                          "relative_delta_rmse": float(error / norm) if norm > 0 else None}
         target = "base_model.model." + peft_target(name)
         weights[target + ".lora_A.weight"] = down.cpu().contiguous()
-        weights[target + ".lora_B.weight"] = (adapter.lora_up.weight * strength).cpu().contiguous()
+        weights[target + ".lora_B.weight"] = (up.weight * strength).cpu().contiguous()
     config = {"peft_type": "LORA", "task_type": "CAUSAL_LM", "r": native.slider.rank,
               "lora_alpha": native.slider.alpha, "lora_dropout": 0.0, "bias": "none",
               "inference_mode": True, "fan_in_fan_out": False, "use_rslora": False,

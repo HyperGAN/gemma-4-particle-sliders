@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import torch
+from safetensors import safe_open
 from safetensors.torch import load_file, save_file
 
 from .model import Native, ContextRow, Prepared
@@ -133,14 +134,30 @@ def _paired_schema(formulation):
     return "gemma4-native-anima-v2", geometry
 
 
-def save_native(path, native, *, game_signature, completed_steps):
+def export_native(path, native, game, *, checkpoint_sha256, cache_index_sha256):
+    """Materialize the delivery candidate without changing the saved training state."""
+    from particle_sliders.export_v2 import export_weights
+    if game.backend is not native or game.completed_steps < 1:
+        raise ValueError("expected the trained native Gemma game")
+    with export_weights(game, adapter=native.slider,
+                        groups=lambda i, row: row.row.instance_id) as receipt:
+        return save_native(path, native, game_signature=game.signature, completed_steps=game.completed_steps,
+                           export_receipt=dict(receipt, steps=game.completed_steps,
+                                               checkpoint_sha256=checkpoint_sha256,
+                                               cache_index_sha256=cache_index_sha256))
+
+
+def save_native(path, native, *, game_signature, completed_steps, export_receipt=None):
     path = Path(path)
     if native.slider.union_forwards:
         raise ValueError("Reuse the existing single-file Gemma union for export")
     if path.exists():
         raise FileExistsError("native inference artifact is immutable")
     path.mkdir(parents=True)
-    save_file({k: v.detach().cpu().contiguous() for k, v in native.slider.state_dict().items()}, path/'native.safetensors')
+    weights = path / "native.safetensors"
+    stamp = {"export_policy": export_receipt["policy"]} if export_receipt is not None else None
+    save_file({k: v.detach().cpu().contiguous() for k, v in native.slider.state_dict().items()}, weights,
+              metadata=stamp)
     metadata = {"schema": "gemma4-native-slider-v1", "model_identity": native.identity,
                 "rank": native.slider.rank, "alpha": native.slider.alpha,
                 "bank_shape": list(native.particles.shape), "completed_steps": completed_steps,
@@ -149,6 +166,10 @@ def save_native(path, native, *, game_signature, completed_steps):
     if native.formulation:
         schema, geometry = _paired_schema(native.formulation)
         metadata.update(schema=schema, formulation=native.formulation, geometry=geometry())
+    if export_receipt is not None:
+        from particle_sliders.export_v2 import write_receipt
+        write_receipt(weights, export_receipt)
+        metadata.update(stamp, export_receipt_sha256=file_hash(str(weights) + ".export-v2.json"))
     (path/'native.json').write_text(json.dumps(metadata, indent=2)+'\n')
     return metadata
 
@@ -156,7 +177,6 @@ def save_native(path, native, *, game_signature, completed_steps):
 def restore_native(native, path):
     path = Path(path)
     if path.is_file():
-        from safetensors import safe_open
         with safe_open(path, framework="pt", device="cpu") as stream:
             is_merged = "particle_slider_union" in (stream.metadata() or {})
         if is_merged:
@@ -184,6 +204,16 @@ def restore_native(native, path):
             or metadata['weights'] != 'raw' or metadata['ema_decay'] is not None
             or metadata['sha256'] != file_hash(path/'native.safetensors')):
         raise ValueError('native inference artifact identity differs')
-    native.slider.load_state_dict(load_file(path/'native.safetensors', device=str(native.particles.device)), strict=True)
+    weights = path / "native.safetensors"
+    with safe_open(weights, framework="pt", device="cpu") as stream:
+        stamp = stream.metadata() or {}
+    if "export_policy" in stamp or "export_policy" in metadata:
+        from particle_sliders.export_v2 import EXPORT_V2, verify_receipt
+        receipt = verify_receipt(weights)
+        if (stamp.get("export_policy") != EXPORT_V2 or metadata.get("export_policy") != EXPORT_V2
+                or receipt.get("steps") != metadata["completed_steps"]
+                or metadata.get("export_receipt_sha256") != file_hash(str(weights) + ".export-v2.json")):
+            raise ValueError("Gemma export receipt differs from the delivered teacher")
+    native.slider.load_state_dict(load_file(weights, device=str(native.particles.device)), strict=True)
     native.slider.clear_union()
     return metadata
