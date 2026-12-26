@@ -55,7 +55,7 @@ The [dataset-backed candidate notebook](docs/kaggle-candidate-packaging.md) pres
 | Component | Current evidence |
 |---|---|
 | ParticleGAN | PyPI release 0.18.1, exact release source and wheel hashes pinned |
-| Particle Sliders | Core 0.18.1 at `9e3a8986`, with a product-owned paired response binding |
+| Particle Sliders | Core 0.18.1 at `0fcc428a`, with a product-owned paired response binding |
 | Gemma binding | Actual small random Gemma 4 architecture on CPU; updates, frozen base, exact OFF and resume checked |
 | PEFT conversion | Approximation metrics and loading through the real PEFT loader checked on the CPU fixture |
 | Submission | Prompt baseline compiled by official `adk-submission==0.2.13`; no inference during this check |
@@ -69,6 +69,14 @@ The [dataset-backed candidate notebook](docs/kaggle-candidate-packaging.md) pres
 | Competition | Both official OFF controls are terminal and unscored after exceeding the notebook runtime limit. [Official OFF controls](docs/official-submission.md) |
 
 [sources.lock.json](sources.lock.json) records the current source identities.
+
+For a fresh paired run, `scripts/train.py` saves each resumable FULL checkpoint
+before applying Export v2 to the delivered RAW at a chunk boundary or selected
+checkpoint. Keep the `RAW-*/native.safetensors.export-v2.json` receipt with the
+adapter. `scripts/convert_to_peft.py` verifies and reloads that teacher, fits
+the routed bottlenecks, and applies the requested strength to each LoRA B matrix.
+The conversion report records both the teacher and receipt hashes.
+
 Fresh native Gemma training uses the `particle-joint2-r16-v1` formulation, the current leaderboard winner, on every available attention Q/K/V/O projection. KV-sharing layers expose only their native projections. Rank-16, alpha-8 branches share one 256 × 4 cloud and one width-384 mixing net across the model, each with its own router. For each matched assistant decision, the joint2 critic reads the [candidate, target, neutral] last-token triplet in one width-128 spectrally normalized encoder and scores `0.5 * (J(c, t, n) - J(t, c, n))`, so the target itself scores exactly zero. Archived `anima-2b-v2` (cycle28) RAWs and checkpoints still load when their config names that formulation. The stock ParticleGAN 0.18.1 `Joint2Game` uses Unified v20, common noise σ = 0.15, response scale 1 and live RAW weights. `scripts/cache_contexts.py` and `scripts/train.py` use `configs/paired-pilot.json` by default. Explicit earlier EMPF and RHBI recipes and source-bound artifacts can be reproduced in their [original pinned environment](https://github.com/HyperGAN/gemma-4-particle-sliders/tree/a5ac43e8c9786ed353dbcbd1d6c30db8e2e97954).
 
 

@@ -7,8 +7,9 @@ import time
 
 import torch
 from gemma_particle.data import read_jsonl
-from gemma_particle.model import DEFAULT_PRESET, make_game, Prepared
-from gemma_particle.runtime import load_native, load_cache, model_identity, save_native, file_hash
+from gemma_particle.model import DEFAULT_PRESET, PAIRED_FORMULATIONS, make_game, Prepared
+from gemma_particle.runtime import export_native, load_native, load_cache, model_identity, save_native, file_hash
+from particle_sliders.export_v2 import EXPORT_V2, RAW
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--config', type=Path, default=None)
@@ -42,10 +43,14 @@ try:
                      optimizer_dense_profile='gpu_native_polar' if args.gpu_native_polar else 'recipe',
                      recipe_overrides={'lr': args.lr} if args.lr is not None else None)
     args.out.mkdir(parents=True, exist_ok=True)
+    policy = EXPORT_V2 if native.formulation in PAIRED_FORMULATIONS else RAW
     if args.resume:
         pin = json.loads(args.resume.with_suffix('.json').read_text())
         if file_hash(args.resume) != pin['sha256']:
             raise ValueError('checkpoint hash mismatch')
+        if pin.get("export_policy", RAW) not in (RAW, policy):
+            raise ValueError("checkpoint export policy differs")
+        policy = pin.get("export_policy", RAW)
         # RNG packets remain CPU ByteTensors even for CUDA generators. The
         # public game/optimizer loaders own parameter and state placement.
         game.load_state_dict(torch.load(args.resume, map_location='cpu', weights_only=True))
@@ -57,13 +62,20 @@ try:
         with (args.out/'updates.jsonl').open('a') as stream:
             stream.write(json.dumps(metrics)+'\n')
         print(json.dumps(metrics), flush=True)
-        if game.completed_steps % 64 == 0 or game.completed_steps == target_step:
-            step = game.completed_steps
+        step = game.completed_steps
+        deliver = policy == EXPORT_V2 and (step == target_step or step in config.get("checkpoints", ()))
+        if step % 64 == 0 or step == target_step or deliver:
             checkpoint = args.out/f'FULL-{step:04d}.pt'
             if checkpoint.exists():
                 raise FileExistsError('checkpoint already exists')
             torch.save(game.state_dict(), checkpoint)
-            checkpoint.with_suffix('.json').write_text(json.dumps({'sha256':file_hash(checkpoint), 'steps':step},indent=2)+'\n')
-            save_native(args.out/f'RAW-{step:04d}', native, game_signature=game.signature, completed_steps=step)
+            pin = dict(sha256=file_hash(checkpoint), steps=step, export_policy=policy)
+            checkpoint.with_suffix('.json').write_text(json.dumps(pin, indent=2)+'\n')
+            path = args.out/f'RAW-{step:04d}'
+            if deliver:
+                export_native(path, native, game, checkpoint_sha256=pin["sha256"],
+                              cache_index_sha256=file_hash(args.cache / "index.json"))
+            else:
+                save_native(path, native, game_signature=game.signature, completed_steps=step)
 finally:
     native.close()
