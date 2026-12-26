@@ -1,4 +1,5 @@
 from copy import deepcopy
+import json
 
 import pytest
 import torch
@@ -53,9 +54,12 @@ def test_native_gemma4_updates_resume_and_off_parity(preset):
         assert torch.equal(off, native.generated(rows[0]))  # zero-up constructor
         assert game.recipe.ema_decay == 0
         if preset is None:
-            assert game.recipe.name == "unified_v17"
-            assert game.recipe.optimizer_family == "unified_v17_equil"
+            assert game.recipe.name == "unified_v20"
+            assert game.recipe.optimizer_family == "unified_v20_equil"
+            phase = game.opt_d.record.etc_phase
         game.step()
+        if preset is None:
+            assert game.opt_d.record.etc_phase != phase
         packet = game.state_dict()
         expected = game.step()
         expected_state = game.state_dict()
@@ -75,7 +79,7 @@ def test_native_gemma4_updates_resume_and_off_parity(preset):
         native.close()
 
 
-@pytest.mark.parametrize("preset", ["unified_v17", "rhbi_optimized", "empf"])
+@pytest.mark.parametrize("preset", ["unified_v20", "rhbi_optimized", "empf"])
 def test_wide_native_states_keep_continuous_geometry(preset):
     native = Native(tiny_model(hidden_size=192), identity={"fixture":"wide-random-Gemma4"})
     try:
@@ -122,8 +126,18 @@ def test_paired_native_gemma_round_trip(tmp_path, profile):
         resumed.load_state_dict(full)
         resumed.step()
         assert torch.equal(native.generated(rows[0]).detach(), after)
+        metadata = restore_native(native, tmp_path / "raw")
+        assert torch.equal(native.generated(rows[0]).detach(), after)
+        path = tmp_path / "raw/native.json"
+        metadata["geometry"] = geometry(pg_version="0.17.0")
+        metadata["game_signature"].update(pg_version="0.17.0", formulation=metadata["geometry"])
+        path.write_text(json.dumps(metadata))
         restore_native(native, tmp_path / "raw")
         assert torch.equal(native.generated(rows[0]).detach(), after)
+        metadata["game_signature"]["pg_version"] = "0.18.1"
+        path.write_text(json.dumps(metadata))
+        with pytest.raises(ValueError, match="architecture differs"):
+            restore_native(native, tmp_path / "raw")
         assert torch.equal(native.hidden(rows[0].row.neutral_ids, strength=0), rows[0].neutral)
     finally:
         native.close()

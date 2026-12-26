@@ -20,13 +20,13 @@ p.add_argument('--device', required=True)
 p.add_argument('--memory-fraction', type=float, default=.25)
 p.add_argument('--chunk-updates', type=int, default=64)
 p.add_argument('--resume', type=Path)
-p.add_argument('--lr', type=float, help='base rate for Unified v17 or EMPF; preserve the preset critic and bank multipliers')
+p.add_argument('--lr', type=float, help='base rate for Unified v20 or EMPF; preserve the preset critic and bank multipliers')
 p.add_argument('--gpu-native-polar', action='store_true', help='explicit RHBI CUDA execution derivative; recorded in signature')
 args = p.parse_args()
 if not 1 <= args.chunk_updates <= 1024:
     raise ValueError('bounded positive chunk size required')
 if args.lr is not None and (args.preset not in (DEFAULT_PRESET, 'empf') or not math.isfinite(args.lr) or args.lr <= 0):
-    raise ValueError('a finite positive base-rate override is supported for Unified v17 and EMPF')
+    raise ValueError('a finite positive base-rate override is supported for Unified v20 and EMPF')
 default_config = 'paired-pilot.json' if args.preset == DEFAULT_PRESET else 'pilot.json'
 config = json.loads((args.config or Path('configs') / default_config).read_text())
 tasks = read_jsonl(args.train_tasks)

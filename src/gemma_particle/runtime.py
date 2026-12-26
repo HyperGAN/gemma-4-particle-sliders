@@ -167,8 +167,14 @@ def restore_native(native, path):
         path = path.parent
     metadata = json.loads((path/'native.json').read_text())
     if native.formulation:
-        schema, geometry = _paired_schema(native.formulation)
-        if metadata.get("formulation") != native.formulation or metadata.get("geometry") != geometry():
+        from particle_sliders.paired_profiles import paired_profile
+        schema, _ = _paired_schema(native.formulation)
+        signature = metadata.get("game_signature", {})
+        geometry = metadata.get("geometry")
+        if (metadata.get("formulation") != native.formulation or not isinstance(signature, dict)
+                or signature.get("formulation", geometry) != geometry
+                or not paired_profile(native.formulation).matches_raw_geometry(
+                    geometry, pg_version=signature.get("pg_version", ...))):
             raise ValueError("Gemma RAW paired architecture differs")
     else:
         schema = "gemma4-native-slider-v1"

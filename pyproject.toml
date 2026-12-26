@@ -7,14 +7,14 @@ name = "gemma-4-particle-sliders"
 version = "0.2.0"
 description = "Paired-context Particle Sliders for Gemma 4 software engineering agents"
 requires-python = ">=3.11"
-dependencies = ["torch>=2.13,<3", "numpy>=1.26,<3", "requests>=2.32", "safetensors>=0.7", "PyYAML>=6", "httpx>=0.27",
-    "particlegan==0.17.0",
-    "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@d19d573645001a4bdffebe933d79911319965d21#subdirectory=packages/particle-sliders-core",
+dependencies = ["torch>=2.13,<3", "numpy>=1.26,<3", "requests>=2.33", "safetensors>=0.7", "PyYAML>=6", "httpx>=0.27",
+    "particlegan==0.18.1",
+    "particle-sliders-core @ git+https://github.com/HyperGAN/particle-sliders.git@9e3a89867cf98109c0cc8e8ef7800449697bfdd9#subdirectory=packages/particle-sliders-core",
 ]
 
 [project.optional-dependencies]
 merge = ["particle-slider-merging>=0.2,<0.3"]
-test = ["pytest>=8", "peft==0.21.3"]
+test = ["pytest>=8", "peft==0.22.0"]
 model = ["transformers==5.13.1"]
 
 [project.entry-points."particle_sliders.merge_backends"]

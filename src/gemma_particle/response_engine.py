@@ -27,16 +27,13 @@ from particle_sliders.optimizer_policy import configure_dense_profile, optimizer
 from particle_sliders.restoration import _RESTORATION_FAILED, _restore_all, native_cleanup, _rng_devices
 
 from particle_sliders.engine import (
-    PG_VERSION, PG_SOURCE_PROFILE, PG_SOURCE_COMMIT, PG_WHEEL_SHA256,
+    DEFAULT_PRESET, PG_VERSION, PG_SOURCE_PROFILE, PG_SOURCE_COMMIT, PG_WHEEL_SHA256,
     _released_sources, validate_engine_domain,
 )
 
 # Core 0.17.0 no longer exports its qualified source/domain pairs; the bridge
 # keeps admitting only the installed release profile with an explicit domain.
 _DOMAIN_PAIRS = ((PG_SOURCE_PROFILE, 'auto'), (PG_SOURCE_PROFILE, 'continuous'))
-# ParticleGAN 0.17.0 moved its DEFAULT_RECIPE to unified_v19; the bridge keeps
-# stock Unified v17 as its default, as core 0.17.0's engine does.
-DEFAULT_PRESET = 'unified_v17'
 
 
 def _implementation_sources(backend, critic, provider=None):
@@ -257,7 +254,7 @@ class ConditionalResponseEngine:
         if (pg_source_profile, penalty_input_domain) not in _DOMAIN_PAIRS:
             raise ValueError('PG source profile and declared penalty domain must be an explicitly qualified pair')
         if preset not in (DEFAULT_PRESET, 'rhbi_optimized', 'empf'):
-            raise ValueError('choose stock Unified v17 or an explicit RHBI/EMPF recipe')
+            raise ValueError('choose stock Unified v20 or an explicit RHBI/EMPF recipe')
         if ema_decay is not None:
             raise ValueError('weight EMA is prohibited; use ema_decay=None')
         if type(batch_size) is not int or not 2 <= batch_size <= 512:
@@ -508,7 +505,16 @@ class ConditionalResponseEngine:
         try:
             with torch.no_grad():
                 d_fake = d_real + (self._generated(d_ids, d_selected) - d_target) / self.response_scale
-            d_adv = self.loss.d_loss(self.critic(d_real, d_condition), self.critic(d_fake, d_condition))
+            # Match the released trainer. The tangent convolution belongs to the
+            # real/fake critic pair only, never the penalty or generator pass.
+            record = self.opt_d.record if self.recipe.critic_formulation == DEFAULT_PRESET else None
+            try:
+                if record is not None:
+                    record.prepare_step_etc(d_real)
+                d_adv = self.loss.d_loss(self.critic(d_real, d_condition), self.critic(d_fake, d_condition))
+            finally:
+                if record is not None:
+                    record.clear_step_etc()
             d_pen = self.penalty(self.critic, d_real, d_fake, d_condition)
             d_total = d_adv + d_pen
             if not torch.isfinite(d_total):
@@ -531,7 +537,10 @@ class ConditionalResponseEngine:
                 raise FloatingPointError('nonfinite generator loss')
             if self.prior is not None and hasattr(self.opt_g, 'set_sampled_rows'):
                 self.opt_g.set_sampled_rows(self.prior.z, torch.arange(len(self.prior.z), device=self.device))
-            constraint_geometry_backward(g_total, self.opt_g, (g_adv,))
+            if self.recipe.optimizer_family == 'unified_v20_equil':
+                self.opt_g.backward_with_protected(g_adv, prior_loss if self.spread else None)
+            else:
+                constraint_geometry_backward(g_total, self.opt_g, (g_adv,))
             self._require_finite_gradients(self.network)
             self.opt_g.step()
             self._require_finite_parameters(self.network)
